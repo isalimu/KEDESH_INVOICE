@@ -1,6 +1,7 @@
 import axios from 'axios'
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+const rawApiBase = (import.meta.env.VITE_API_URL || '').trim()
+const API_BASE = rawApiBase ? rawApiBase.replace(/\/+$/, '') : ''
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -18,7 +19,12 @@ api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config
-    if (error.response?.status === 401 && !original._retry) {
+    if (!original) {
+      return Promise.reject(error)
+    }
+
+    const isRefreshRequest = (original.url || '').includes('/api/auth/refresh/')
+    if (error.response?.status === 401 && !original._retry && !isRefreshRequest) {
       original._retry = true
       const refresh = localStorage.getItem('refresh_token')
       if (refresh) {
