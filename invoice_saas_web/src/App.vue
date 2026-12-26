@@ -67,6 +67,13 @@ const subtotal = computed(() =>
 const taxAmount = computed(() => (subtotal.value * Number(draft.tax_rate || 0)) / 100)
 const grandTotal = computed(() => subtotal.value + taxAmount.value)
 
+const activeSignatureUrl = computed(
+  () => savedInvoice.value?.signature_url || company.signature_url
+)
+const activeSignerName = computed(
+  () => savedInvoice.value?.signer_name || 'Authorized Signatory'
+)
+
 const mediaUrl = (path) => (!path ? '' : path.startsWith('http') ? path : `${API_BASE}${path}`)
 
 function notify(msg, isError = false) {
@@ -174,7 +181,7 @@ async function saveInvoice() {
     savedInvoice.value = res.data
     const billRes = await api.get('/api/billing/status/')
     billing.value = billRes.data
-    notify(`Invoice ${res.data.invoice_number} saved as draft. Payment is required before PDF download or print.`)
+    notify(`Invoice ${res.data.invoice_number} saved. Payment is required before PDF download or print.`)
   } catch (e) {
     notify(JSON.stringify(e.response?.data || 'Failed to save invoice.'), true)
   }
@@ -221,7 +228,11 @@ async function exportInvoice(inv, mode = 'download') {
     const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
     if (mode === 'print') {
       const win = window.open(url, '_blank', 'noopener,noreferrer')
-      if (win) win.onload = () => win.print()
+      if (win) {
+        win.onload = () => win.print()
+      } else {
+        notify('Allow pop-ups in your browser to print the PDF.', true)
+      }
     } else {
       const a = document.createElement('a')
       a.href = url
@@ -233,7 +244,18 @@ async function exportInvoice(inv, mode = 'download') {
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   } catch (e) {
     if (e.response?.status === 402 || e.response?.status === 403) {
-      openPayGate(inv, mode, 1000, inv.currency || 'TZS')
+      let data = {}
+      try {
+        data = JSON.parse(await e.response.data.text())
+      } catch {
+        data = e.response?.data || {}
+      }
+      openPayGate(
+        inv,
+        mode,
+        data.single_doc_amount || data.amount || 1000,
+        data.currency || inv.currency || 'TZS'
+      )
       return
     }
     notify('Unable to generate PDF right now.', true)
@@ -294,8 +316,16 @@ onMounted(() => {
         <h1 class="mt-1 text-2xl font-bold text-slate-900">Corporate Billing</h1>
 
         <div class="mt-5 grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
-          <button class="rounded-md py-2" :class="authMode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'" @click="authMode = 'login'">Sign In</button>
-          <button class="rounded-md py-2" :class="authMode === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'" @click="authMode = 'register'">Register</button>
+          <button
+            class="rounded-md py-2"
+            :class="authMode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'"
+            @click="authMode = 'login'"
+          >Sign In</button>
+          <button
+            class="rounded-md py-2"
+            :class="authMode === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'"
+            @click="authMode = 'register'"
+          >Register</button>
         </div>
 
         <form class="mt-4 space-y-3" @submit.prevent="submitAuth">
@@ -312,7 +342,7 @@ onMounted(() => {
 
     <!-- Shell -->
     <div v-else class="flex min-h-screen">
-      <aside class="hidden w-60 flex-col border-r border-slate-200 bg-white p-5 md:flex">
+      <aside class="no-print hidden w-60 flex-col border-r border-slate-200 bg-white p-5 md:flex">
         <div class="border-b border-slate-100 pb-4">
           <p class="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Workspace</p>
           <h2 class="mt-1 truncate text-base font-bold text-slate-900">{{ company.company_name }}</h2>
@@ -320,14 +350,26 @@ onMounted(() => {
         </div>
 
         <nav class="mt-5 space-y-1 text-sm font-medium">
-          <button class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left" :class="activeNav === 'builder' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'" @click="activeNav = 'builder'">
+          <button
+            class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left"
+            :class="activeNav === 'builder' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'"
+            @click="activeNav = 'builder'"
+          >
             <span>Invoice Builder</span>
           </button>
-          <button class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left" :class="activeNav === 'documents' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'" @click="activeNav = 'documents'">
+          <button
+            class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left"
+            :class="activeNav === 'documents' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'"
+            @click="activeNav = 'documents'"
+          >
             <span>Documents</span>
             <span class="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">{{ invoices.length }}</span>
           </button>
-          <button class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left" :class="activeNav === 'company' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'" @click="activeNav = 'company'">
+          <button
+            class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left"
+            :class="activeNav === 'company' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'"
+            @click="activeNav = 'company'"
+          >
             <span>Company & Stamp</span>
           </button>
         </nav>
@@ -340,7 +382,7 @@ onMounted(() => {
       </aside>
 
       <main class="flex-1 p-5 md:p-8">
-        <header class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <header class="no-print mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
             <h1 class="text-xl font-bold text-slate-900">
               {{ activeNav === 'builder' ? 'Invoice Builder' : activeNav === 'documents' ? 'Invoices & Receipts' : 'Company Branding' }}
@@ -354,28 +396,28 @@ onMounted(() => {
             <button
               type="button"
               class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-              :disabled="!savedInvoice"
+              :disabled="!savedInvoice || busyAction === `${savedInvoice?.id}:download`"
               @click="exportInvoice(savedInvoice, 'download')"
             >
-              Download PDF
+              {{ busyAction === `${savedInvoice?.id}:download` ? 'Downloading...' : 'Download PDF' }}
             </button>
             <button
               type="button"
               class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-              :disabled="!savedInvoice"
+              :disabled="!savedInvoice || busyAction === `${savedInvoice?.id}:print`"
               @click="exportInvoice(savedInvoice, 'print')"
             >
-              Print PDF
+              {{ busyAction === `${savedInvoice?.id}:print` ? 'Preparing...' : 'Print PDF' }}
             </button>
           </div>
         </header>
 
-        <div v-if="message" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">{{ message }}</div>
-        <div v-if="errorMsg" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">{{ errorMsg }}</div>
+        <div v-if="message" class="no-print mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">{{ message }}</div>
+        <div v-if="errorMsg" class="no-print mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">{{ errorMsg }}</div>
 
         <!-- Builder -->
         <div v-if="activeNav === 'builder'" class="grid gap-6 xl:grid-cols-12">
-          <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-5">
+          <section class="no-print space-y-4 rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-5">
             <div>
               <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Office Layout</label>
               <div class="mt-2 grid grid-cols-2 gap-2">
@@ -394,9 +436,7 @@ onMounted(() => {
             </div>
 
             <div class="border-t border-slate-100 pt-4">
-              <div class="flex items-center justify-between">
-                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Client & Billing Terms</h3>
-              </div>
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Client & Billing Terms</h3>
               <div class="mt-2 grid gap-2 sm:grid-cols-3">
                 <select v-model="draft.client" class="col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs">
                   <option value="" disabled>Select client</option>
@@ -411,7 +451,7 @@ onMounted(() => {
               </div>
             </div>
 
-            <div class="border-t border-slate-100 pt-4 space-y-2">
+            <div class="space-y-2 border-t border-slate-100 pt-4">
               <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Line Items</h3>
               <div v-for="(item, idx) in draft.items" :key="idx" class="grid grid-cols-12 gap-2">
                 <input v-model="item.description" placeholder="Description" class="col-span-6 rounded-lg border border-slate-300 px-2.5 py-2 text-xs" />
@@ -434,78 +474,107 @@ onMounted(() => {
             </div>
           </section>
 
-          <!-- Clean A4 Corporate Sheet -->
-          <section class="xl:col-span-7">
-            <div
-              class="rounded-2xl border bg-white p-8 shadow-sm"
-              :class="{
-                'border-slate-300': draft.template_style === 'executive_slate',
-                'border-slate-900': draft.template_style === 'tax_ledger',
-                'border-slate-200': draft.template_style === 'nordic_minimal',
-                'border-stone-400 font-serif': draft.template_style === 'legal_formal',
-              }"
-            >
-              <div v-if="savedInvoice && !isInvoicePaid(savedInvoice)" class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <!-- Full A4 Corporate Sheet -->
+          <section class="a4-print-zone xl:col-span-7">
+            <div class="a4-viewport">
+              <article
+                class="a4-sheet"
+                :class="{
+                  'a4-sheet--ledger': draft.template_style === 'tax_ledger',
+                  'a4-sheet--formal': draft.template_style === 'legal_formal',
+                }"
+              >
                 <div>
-                  <p class="font-bold">Official PDF Locked — Payment Required</p>
-                  <p class="text-amber-800">Pay TZS 1,000 for this invoice or TZS 10,000/month Pro to download or print.</p>
-                </div>
-                <button type="button" class="rounded-lg bg-slate-900 px-3.5 py-2 font-semibold text-white" @click="openPayGate(savedInvoice, 'download', 1000, savedInvoice.currency)">
-                  Pay & Download
-                </button>
-              </div>
+                  <div
+                    v-if="savedInvoice && !isInvoicePaid(savedInvoice)"
+                    class="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+                  >
+                    <span>
+                      <strong>Locked Draft:</strong> Lipia TZS 1,000 au Pro TZS 10,000 ili kudownload/kuprint PDF rasmi.
+                    </span>
+                    <button
+                      type="button"
+                      class="rounded-md bg-slate-900 px-3 py-1.5 font-semibold text-white"
+                      @click="openPayGate(savedInvoice, 'download', 1000, savedInvoice.currency)"
+                    >
+                      Pay & Unlock
+                    </button>
+                  </div>
 
-              <div class="flex items-start justify-between border-b border-slate-200 pb-6">
-                <div>
-                  <img v-if="company.logo_url" :src="company.logo_url" class="mb-3 h-12 object-contain" />
-                  <h2 class="text-lg font-bold text-slate-900">{{ company.company_name }}</h2>
-                  <p class="text-xs text-slate-500">{{ company.address }}</p>
-                  <p class="text-xs text-slate-500">{{ company.phone }} · {{ company.email }}</p>
-                  <p v-if="company.tin_number" class="mt-1 text-xs font-medium text-slate-700">TIN: {{ company.tin_number }}</p>
-                </div>
-                <div class="text-right">
-                  <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Tax Invoice</p>
-                  <p class="mt-1 text-base font-bold text-slate-900">{{ savedInvoice?.invoice_number || 'DRAFT-NEW' }}</p>
-                  <p class="mt-2 text-xs text-slate-500">Bill To: <strong class="text-slate-800">{{ selectedClient?.name || savedInvoice?.client_name || 'Client' }}</strong></p>
-                </div>
-              </div>
+                  <div class="flex items-start justify-between border-b-2 border-slate-900 pb-5">
+                    <div class="flex items-start gap-3.5">
+                      <img v-if="company.logo_url" :src="company.logo_url" alt="Logo" class="h-14 w-14 object-contain" />
+                      <div>
+                        <h2 class="text-lg font-bold tracking-tight text-slate-900">{{ company.company_name }}</h2>
+                        <p class="text-[11px] leading-relaxed text-slate-600">{{ company.address }}</p>
+                        <p class="text-[11px] text-slate-600">{{ company.phone }} · {{ company.email }}</p>
+                        <p v-if="company.tin_number" class="mt-0.5 text-[11px] font-semibold text-slate-800">TIN: {{ company.tin_number }}</p>
+                      </div>
+                    </div>
 
-              <table class="mt-6 w-full border-collapse text-xs">
-                <thead>
-                  <tr class="border-b border-slate-900 text-left uppercase tracking-wider text-slate-600">
-                    <th class="py-2.5">Description</th>
-                    <th class="py-2.5 text-right">Qty</th>
-                    <th class="py-2.5 text-right">Unit Price</th>
-                    <th class="py-2.5 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-for="(item, i) in draft.items" :key="i">
-                    <td class="py-3 text-slate-900">{{ item.description || '—' }}</td>
-                    <td class="py-3 text-right tabular-nums text-slate-600">{{ item.quantity }}</td>
-                    <td class="py-3 text-right tabular-nums text-slate-600">{{ Number(item.unit_price).toLocaleString() }}</td>
-                    <td class="py-3 text-right font-semibold tabular-nums text-slate-900">{{ (item.quantity * item.unit_price).toLocaleString() }}</td>
-                  </tr>
-                </tbody>
-              </table>
+                    <div class="text-right">
+                      <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">Tax Invoice</p>
+                      <p class="mt-1 text-base font-bold tabular-nums text-slate-900">{{ savedInvoice?.invoice_number || 'DRAFT-NEW' }}</p>
+                      <p class="mt-1 text-[11px] text-slate-500">Currency: <strong class="text-slate-800">{{ draft.currency }}</strong></p>
+                    </div>
+                  </div>
 
-              <div class="mt-6 ml-auto w-64 space-y-1.5 border-t border-slate-200 pt-4 text-xs">
-                <div class="flex justify-between text-slate-600"><span>Subtotal</span><span class="tabular-nums">{{ draft.currency }} {{ subtotal.toLocaleString() }}</span></div>
-                <div class="flex justify-between text-slate-600"><span>VAT ({{ draft.tax_rate }}%)</span><span class="tabular-nums">{{ draft.currency }} {{ taxAmount.toLocaleString() }}</span></div>
-                <div class="flex justify-between border-t border-slate-900 pt-2 text-sm font-bold text-slate-900"><span>Total Due</span><span class="tabular-nums">{{ draft.currency }} {{ grandTotal.toLocaleString() }}</span></div>
-              </div>
+                  <div class="mt-5 grid grid-cols-2 gap-6 border-b border-slate-200 pb-5 text-xs">
+                    <div>
+                      <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bill To</p>
+                      <p class="mt-1 text-sm font-bold text-slate-900">{{ selectedClient?.name || savedInvoice?.client_name || 'Client Name' }}</p>
+                      <p v-if="selectedClient?.phone" class="text-[11px] text-slate-600">{{ selectedClient.phone }}</p>
+                      <p v-if="selectedClient?.email" class="text-[11px] text-slate-600">{{ selectedClient.email }}</p>
+                      <p v-if="selectedClient?.address" class="text-[11px] text-slate-600">{{ selectedClient.address }}</p>
+                    </div>
+                    <div class="space-y-1 text-right text-[11px] text-slate-600">
+                      <p>Status: <strong class="text-slate-900">{{ savedInvoice && isInvoicePaid(savedInvoice) ? 'PAID' : 'PENDING PAYMENT' }}</strong></p>
+                      <p>VAT Rate: <strong class="tabular-nums text-slate-900">{{ draft.tax_rate }}%</strong></p>
+                      <p>Layout: <strong class="text-slate-900">{{ draft.template_style }}</strong></p>
+                    </div>
+                  </div>
 
-              <div class="mt-10 flex items-end justify-between gap-6 border-t border-slate-100 pt-5 text-xs text-slate-600">
-                <div class="max-w-sm whitespace-pre-line">
-                  <p class="font-semibold text-slate-900">Settlement Instructions</p>
-                  <p class="mt-1">{{ company.payment_details }}</p>
-                  <p class="mt-2 text-slate-500">{{ draft.notes }}</p>
+                  <table class="mt-6 w-full border-collapse text-xs">
+                    <thead>
+                      <tr class="border-y border-slate-900 bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                        <th class="px-2 py-2.5">Description</th>
+                        <th class="w-16 px-2 py-2.5 text-right">Qty</th>
+                        <th class="w-28 px-2 py-2.5 text-right">Unit Price</th>
+                        <th class="w-28 px-2 py-2.5 text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                      <tr v-for="(item, i) in draft.items" :key="i">
+                        <td class="px-2 py-3 text-slate-900">{{ item.description || '—' }}</td>
+                        <td class="px-2 py-3 text-right tabular-nums text-slate-700">{{ item.quantity }}</td>
+                        <td class="px-2 py-3 text-right tabular-nums text-slate-700">{{ Number(item.unit_price).toLocaleString() }}</td>
+                        <td class="px-2 py-3 text-right font-semibold tabular-nums text-slate-900">{{ (item.quantity * item.unit_price).toLocaleString() }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div class="mt-6 flex justify-end">
+                    <div class="w-72 space-y-2 border-t border-slate-200 pt-3 text-xs">
+                      <div class="flex justify-between text-slate-600"><span>Subtotal</span><span class="tabular-nums">{{ draft.currency }} {{ subtotal.toLocaleString() }}</span></div>
+                      <div class="flex justify-between text-slate-600"><span>VAT ({{ draft.tax_rate }}%)</span><span class="tabular-nums">{{ draft.currency }} {{ taxAmount.toLocaleString() }}</span></div>
+                      <div class="flex justify-between border-t-2 border-slate-900 pt-2 text-sm font-bold text-slate-900"><span>Total Due</span><span class="tabular-nums">{{ draft.currency }} {{ grandTotal.toLocaleString() }}</span></div>
+                    </div>
+                  </div>
                 </div>
-                <div class="w-44 text-center">
-                  <img v-if="company.stamp_url" :src="company.stamp_url" class="mx-auto h-16 object-contain opacity-90" />
-                  <div class="mt-2 border-t border-slate-400 pt-1 font-medium text-slate-700">Authorized Signatory</div>
+
+                <div class="mt-10 flex items-end justify-between gap-8 border-t border-slate-200 pt-5 text-[11px] text-slate-600">
+                  <div class="max-w-sm whitespace-pre-line">
+                    <p class="font-bold uppercase tracking-wider text-slate-900">Payment Instructions</p>
+                    <p class="mt-1">{{ company.payment_details }}</p>
+                    <p class="mt-2 italic text-slate-500">{{ draft.notes }}</p>
+                  </div>
+                  <div class="w-48 text-center">
+                    <img v-if="company.stamp_url" :src="company.stamp_url" alt="Stamp" class="mx-auto h-16 object-contain opacity-90" />
+                    <img v-if="activeSignatureUrl" :src="activeSignatureUrl" alt="Signature" class="mx-auto -mt-3 h-11 object-contain" />
+                    <div class="mt-2 border-t border-slate-500 pt-1 font-semibold text-slate-800">{{ activeSignerName }}</div>
+                  </div>
                 </div>
-              </div>
+              </article>
             </div>
           </section>
         </div>
@@ -556,7 +625,7 @@ onMounted(() => {
             <input v-model="company.tin_number" placeholder="TIN / Tax ID" class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm" />
             <textarea v-model="company.address" rows="2" placeholder="Address" class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"></textarea>
             <textarea v-model="company.payment_details" rows="2" placeholder="Payment Details" class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"></textarea>
-            <div class="grid gap-2 sm:grid-cols-3 text-xs">
+            <div class="grid gap-2 text-xs sm:grid-cols-3">
               <label class="rounded-lg border border-dashed border-slate-300 p-2.5">Logo <input type="file" accept="image/*" class="mt-1 w-full" @change="onFileChange('logo', $event)" /></label>
               <label class="rounded-lg border border-dashed border-slate-300 p-2.5">Stamp <input type="file" accept="image/*" class="mt-1 w-full" @change="onFileChange('stamp', $event)" /></label>
               <label class="rounded-lg border border-dashed border-slate-300 p-2.5">Sign <input type="file" accept="image/*" class="mt-1 w-full" @change="onFileChange('signature', $event)" /></label>
