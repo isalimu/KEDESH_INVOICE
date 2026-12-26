@@ -1,6 +1,6 @@
 <script setup>
 import { reactive, watch, computed } from 'vue'
-import { Plus, Trash2, Save, X, User, Building2, Calendar, FileText } from 'lucide-vue-next'
+import { Plus, Trash2, Save, X, User, Building2, Calendar, FileText, Lock } from 'lucide-vue-next'
 
 const props = defineProps({
   invoice: { type: Object, default: null },
@@ -212,12 +212,24 @@ function submit() {
       </div>
     </div>
 
+    <!-- Paywall hint -->
+    <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+      <Lock class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+      <div class="text-sm">
+        <p class="font-bold text-amber-800">Invoice itazalishwa baada ya malipo</p>
+        <p class="text-amber-700 text-xs mt-0.5">
+          Ukibonyeza "Endelea kwenye Malipo", utapelekwa kwenye ukurasa wa malipo.
+          Ukilipa, invoice yako itazalishwa na utaweza kuipakua PDF.
+        </p>
+      </div>
+    </div>
+
     <!-- Actions -->
     <div class="flex gap-3">
       <button type="submit" :disabled="loading"
         class="btn-primary flex-1 justify-center disabled:opacity-60 disabled:cursor-not-allowed">
         <Save class="w-4 h-4" />
-        {{ loading ? 'Inahifadhi...' : 'Hifadhi Invoice' }}
+        {{ loading ? 'Inahifadhi...' : 'Endelea kwenye Malipo →' }}
       </button>
       <button type="button" @click="emit('cancel')" class="btn-secondary">
         <X class="w-4 h-4" /> Ghairi
