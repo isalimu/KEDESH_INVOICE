@@ -1,13 +1,12 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import api, { API_BASE } from './api'
-import TemplatePicker from './components/TemplatePicker.vue'
 import MobileSignModal from './components/MobileSignModal.vue'
 import PaymentModal from './components/PaymentModal.vue'
 
 const token = ref(localStorage.getItem('access_token') || '')
 const authMode = ref('login')
-const activeTab = ref('invoice')
+const activeNav = ref('builder')
 const message = ref('')
 const errorMsg = ref('')
 
@@ -15,86 +14,58 @@ const authForm = reactive({ username: '', email: '', password: '' })
 const billing = ref(null)
 const clients = ref([])
 const invoices = ref([])
-
+const savedInvoice = ref(null)
 const signingInvoice = ref(null)
 const savingSignature = ref(false)
-const previewInvoice = ref(null)
-const downloadingId = ref(null)
+const busyAction = ref('')
 
 const paymentModal = reactive({
   open: false,
   invoice: null,
+  mode: 'download',
   amount: 1000,
   currency: 'TZS',
   submitting: false,
 })
 
-const invoiceTemplates = [
-  { id: 'emerald', name: 'Emerald Badge', docLabel: 'INVOICE', layout: 'clean', primary: '#059669', accent: 'linear-gradient(90deg,#059669,#f59e0b)', tableHead: '#0f172a' },
-  { id: 'corporate', name: 'Navy Banner', docLabel: 'INVOICE', layout: 'banner_dark', primary: '#0f172a', accent: 'linear-gradient(90deg,#0f172a,#1d4ed8)', tableHead: '#1e3a8a' },
-  { id: 'minimal', name: 'Minimal Line', docLabel: 'invoice', layout: 'clean', primary: '#18181b', accent: '#18181b', tableHead: '#e4e4e7' },
-  { id: 'royal_gold', name: 'Royal Gold', docLabel: 'INVOICE', layout: 'banner_dark', primary: '#78350f', accent: 'linear-gradient(90deg,#1c1917,#d97706,#facc15)', tableHead: '#292524' },
-  { id: 'sunset_coral', name: 'Coral Wave', docLabel: 'INVOICE', layout: 'wave', primary: '#e11d48', accent: 'linear-gradient(90deg,#e11d48,#fb923c)', tableHead: '#4c0519' },
-  { id: 'ocean_teal', name: 'Ocean Wave', docLabel: 'INVOICE', layout: 'wave', primary: '#0f766e', accent: 'linear-gradient(90deg,#134e4a,#06b6d4)', tableHead: '#042f2e' },
-  { id: 'crimson_bold', name: 'Crimson Pro', docLabel: 'INVOICE', layout: 'clean', primary: '#991b1b', accent: 'linear-gradient(90deg,#450a0a,#dc2626)', tableHead: '#450a0a' },
-  { id: 'forest_botanical', name: 'Botanical', docLabel: 'INVOICE', layout: 'wave', primary: '#14532d', accent: 'linear-gradient(90deg,#14532d,#65a30d)', tableHead: '#052e16' },
-  { id: 'indigo_saas', name: 'Indigo SaaS', docLabel: 'INT-001', layout: 'banner_dark', primary: '#312e81', accent: 'linear-gradient(90deg,#312e81,#8b5cf6)', tableHead: '#1e1b4b' },
-  { id: 'monochrome_pro', name: 'Ledger Grid', docLabel: 'INVOICE', layout: 'grid_box', primary: '#000000', accent: '#000000', tableHead: '#000000' },
+const officeTemplates = [
+  { id: 'executive_slate', name: 'Executive Slate', tag: 'B2B / Tenders' },
+  { id: 'tax_ledger', name: 'Tax & VAT Ledger', tag: 'Accounting' },
+  { id: 'nordic_minimal', name: 'Nordic Minimal', tag: 'Advisory' },
+  { id: 'legal_formal', name: 'Legal Formal', tag: 'Retainers' },
 ]
-
-const templateThemes = {
-  emerald: { bar: 'bg-gradient-to-r from-emerald-600 via-teal-500 to-amber-500', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200', thead: 'bg-slate-900 text-emerald-300', total: 'text-emerald-800', headerWrap: 'border-b border-slate-200 pb-5 mb-5', headerSub: 'text-slate-500', wave: '', sheet: '' },
-  corporate: { bar: 'bg-gradient-to-r from-slate-900 via-blue-900 to-slate-800', badge: 'bg-blue-50 text-blue-800 ring-blue-200', thead: 'bg-blue-950 text-blue-100', total: 'text-blue-900', headerWrap: 'bg-slate-900 text-white -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-slate-300', wave: '', sheet: '' },
-  minimal: { bar: 'bg-zinc-900', badge: 'bg-zinc-100 text-zinc-800 ring-zinc-300', thead: 'bg-zinc-100 text-zinc-900 border-y border-zinc-900', total: 'text-zinc-900', headerWrap: 'border-b-2 border-zinc-900 pb-5 mb-5', headerSub: 'text-zinc-500', wave: '', sheet: '' },
-  royal_gold: { bar: 'bg-gradient-to-r from-stone-900 via-amber-600 to-yellow-400', badge: 'bg-amber-50 text-amber-800 ring-amber-300', thead: 'bg-stone-900 text-amber-300', total: 'text-amber-800', headerWrap: 'bg-stone-950 text-amber-50 -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-amber-200/75', wave: '', sheet: '' },
-  sunset_coral: { bar: 'bg-gradient-to-r from-rose-600 to-orange-400', badge: 'bg-rose-50 text-rose-700 ring-rose-200', thead: 'bg-rose-950 text-orange-200', total: 'text-rose-700', headerWrap: 'border-b-2 border-rose-500/40 pb-5 mb-5', headerSub: 'text-slate-500', wave: 'linear-gradient(135deg, transparent 45%, rgba(225,29,72,0.16), rgba(251,146,60,0.28))', sheet: '' },
-  ocean_teal: { bar: 'bg-gradient-to-r from-teal-900 to-cyan-500', badge: 'bg-cyan-50 text-cyan-800 ring-cyan-200', thead: 'bg-teal-950 text-cyan-200', total: 'text-teal-800', headerWrap: 'bg-teal-950 text-white -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-cyan-100/75', wave: 'linear-gradient(135deg, transparent 45%, rgba(15,118,110,0.14), rgba(6,182,212,0.26))', sheet: '' },
-  crimson_bold: { bar: 'bg-gradient-to-r from-red-950 to-rose-600', badge: 'bg-red-50 text-red-800 ring-red-200', thead: 'bg-red-950 text-red-100', total: 'text-red-800', headerWrap: 'border-b-4 border-red-900 pb-5 mb-5', headerSub: 'text-slate-500', wave: '', sheet: '' },
-  forest_botanical: { bar: 'bg-gradient-to-r from-green-900 to-lime-600', badge: 'bg-lime-50 text-lime-900 ring-lime-300', thead: 'bg-green-950 text-lime-200', total: 'text-green-900', headerWrap: 'bg-[#f4f7f2] border-b border-green-900/20 -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-green-900/70', wave: 'linear-gradient(135deg, transparent 45%, rgba(20,83,45,0.12), rgba(101,163,13,0.24))', sheet: '' },
-  indigo_saas: { bar: 'bg-gradient-to-r from-indigo-900 to-violet-500', badge: 'bg-indigo-50 text-indigo-700 ring-indigo-200', thead: 'bg-indigo-950 text-violet-200', total: 'text-indigo-800', headerWrap: 'bg-gradient-to-r from-indigo-950 to-violet-900 text-white -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-indigo-200', wave: '', sheet: '' },
-  monochrome_pro: { bar: 'bg-black', badge: 'bg-neutral-100 text-black ring-black/20', thead: 'bg-black text-white', total: 'text-black', headerWrap: 'border-2 border-black p-4 mb-6', headerSub: 'text-neutral-600', wave: '', sheet: 'ring-2 ring-inset ring-black/80' },
-}
 
 const company = reactive({
   company_name: 'Kedesh Limited',
-  address: 'Kizota, Sokoine Street, Dodoma',
+  address: 'Plot 14, Sokoine Street, Dodoma',
   phone: '+255 700 000 000',
-  email: 'billing@kedeshlimited.com',
+  email: 'accounts@kedeshlimited.com',
   tin_number: '',
-  payment_details: 'AzamPay / Lipa Namba\nBank Transfer Available',
-  default_template: 'emerald',
+  payment_details: 'AzamPay USSD Push / Lipa Namba\nBank Transfer on Request',
+  default_template: 'executive_slate',
   logo_url: '',
   stamp_url: '',
   signature_url: '',
 })
+
 const files = reactive({ logo: null, stamp: null, signature: null })
 const newClient = reactive({ name: '', phone: '', email: '', address: '' })
 
-const invoiceForm = reactive({
+const draft = reactive({
   client: '',
   currency: 'TZS',
   tax_rate: 18,
-  template_style: 'emerald',
-  notes: 'Malipo yafanyike kabla ya tarehe ya mwisho. Asante kwa kuchagua huduma zetu.',
-  items: [{ description: 'Social Media Management & Meta Ads', quantity: 1, unit_price: 200000 }],
+  template_style: 'executive_slate',
+  notes: 'Payment is due within 14 days of issue. Please quote the invoice number on transfer.',
+  items: [{ description: 'Enterprise System & Retainer Support', quantity: 1, unit_price: 250000 }],
 })
 
-const themeClasses = computed(() => templateThemes[invoiceForm.template_style] || templateThemes.emerald)
-const activeTemplateMeta = computed(() => invoiceTemplates.find((t) => t.id === invoiceForm.template_style) || invoiceTemplates[0])
-const activeSignatureUrl = computed(() => previewInvoice.value?.signature_url || company.signature_url)
-const activeSignerName = computed(() => previewInvoice.value?.signer_name || 'Authorized Stamp & Sign')
-
-const subtotal = computed(() => invoiceForm.items.reduce((sum, i) => sum + Number(i.quantity || 0) * Number(i.unit_price || 0), 0))
-const taxAmount = computed(() => (subtotal.value * Number(invoiceForm.tax_rate || 0)) / 100)
+const selectedClient = computed(() => clients.value.find((c) => c.id === draft.client) || null)
+const subtotal = computed(() =>
+  draft.items.reduce((s, i) => s + Number(i.quantity || 0) * Number(i.unit_price || 0), 0)
+)
+const taxAmount = computed(() => (subtotal.value * Number(draft.tax_rate || 0)) / 100)
 const grandTotal = computed(() => subtotal.value + taxAmount.value)
-
-function isInvoicePaid(inv) {
-  if (!inv) return false
-  if (billing.value?.is_pro_active || billing.value?.plan === 'PRO') return true
-  return inv.status === 'PAID' || Boolean(inv.is_paid) || Boolean(inv.paid_at)
-}
-
-const isPreviewUnlocked = computed(() => isInvoicePaid(previewInvoice.value))
 
 const mediaUrl = (path) => (!path ? '' : path.startsWith('http') ? path : `${API_BASE}${path}`)
 
@@ -103,25 +74,34 @@ function notify(msg, isError = false) {
   errorMsg.value = isError ? msg : ''
 }
 
+function isInvoicePaid(inv) {
+  if (!inv) return false
+  if (billing.value?.is_pro_active || billing.value?.plan === 'PRO') return true
+  return inv.status === 'PAID' || Boolean(inv.is_paid) || Boolean(inv.paid_at)
+}
+
 async function submitAuth() {
   notify('', false)
   try {
     const endpoint = authMode.value === 'register' ? '/api/auth/register/' : '/api/auth/login/'
-    const payload = authMode.value === 'register' ? authForm : { username: authForm.username, password: authForm.password }
+    const payload =
+      authMode.value === 'register'
+        ? authForm
+        : { username: authForm.username, password: authForm.password }
     const res = await api.post(endpoint, payload)
     localStorage.setItem('access_token', res.data.access)
     localStorage.setItem('refresh_token', res.data.refresh)
     token.value = res.data.access
     await loadDashboard()
   } catch (e) {
-    const detail = e.response?.data ? JSON.stringify(e.response.data) : e.message || 'Imeshindikana kuingia.'
-    notify(detail, true)
+    notify(e.response?.data ? JSON.stringify(e.response.data) : 'Authentication failed.', true)
   }
 }
 
 function logout() {
   localStorage.clear()
   token.value = ''
+  savedInvoice.value = null
 }
 
 async function loadDashboard() {
@@ -135,12 +115,12 @@ async function loadDashboard() {
   company.logo_url = mediaUrl(compRes.data.logo)
   company.stamp_url = mediaUrl(compRes.data.stamp)
   company.signature_url = mediaUrl(compRes.data.signature)
-  if (compRes.data.default_template) invoiceForm.template_style = compRes.data.default_template
+  if (compRes.data.default_template) draft.template_style = compRes.data.default_template
   billing.value = billRes.data
   clients.value = cliRes.data
   invoices.value = invRes.data
-  if (clients.value.length && !invoiceForm.client) invoiceForm.client = clients.value[0].id
-  if (!previewInvoice.value && invoices.value.length) previewInvoice.value = invoices.value[0]
+  if (clients.value.length && !draft.client) draft.client = clients.value[0].id
+  if (!savedInvoice.value && invoices.value.length) savedInvoice.value = invoices.value[0]
 }
 
 function onFileChange(key, event) {
@@ -156,148 +136,109 @@ async function saveCompany() {
     if (files.logo) fd.append('logo', files.logo)
     if (files.stamp) fd.append('stamp', files.stamp)
     if (files.signature) fd.append('signature', files.signature)
-
     const res = await api.put('/api/invoices/company/', fd)
     Object.assign(company, res.data)
     company.logo_url = mediaUrl(res.data.logo)
     company.stamp_url = mediaUrl(res.data.stamp)
     company.signature_url = mediaUrl(res.data.signature)
-    notify('Branding ya kampuni, logo na mhuri vimehifadhiwa.')
+    notify('Company profile updated.')
   } catch (e) {
-    notify(JSON.stringify(e.response?.data || 'Imeshindikana kuhifadhi.'), true)
-  }
-}
-
-async function setDefaultTemplate() {
-  company.default_template = invoiceForm.template_style
-  try {
-    await api.put('/api/invoices/company/', { default_template: company.default_template })
-    notify(`Template "${activeTemplateMeta.value.name}" imewekwa kuwa chaguo-msingi ya kampuni.`)
-  } catch (e) {
-    notify(JSON.stringify(e.response?.data || 'Imeshindikana kuhifadhi template.'), true)
+    notify(JSON.stringify(e.response?.data || 'Failed to save company profile.'), true)
   }
 }
 
 async function createClient() {
   try {
     const res = await api.post('/api/invoices/clients/', newClient)
-    clients.value.push(res.data)
-    invoiceForm.client = res.data.id
+    clients.value.unshift(res.data)
+    draft.client = res.data.id
     Object.assign(newClient, { name: '', phone: '', email: '', address: '' })
-    notify('Mteja ameongezwa.')
+    notify('Client added.')
   } catch (e) {
-    notify(JSON.stringify(e.response?.data || 'Imeshindikana kuongeza mteja.'), true)
+    notify(JSON.stringify(e.response?.data || 'Failed to add client.'), true)
   }
 }
 
 function addItem() {
-  invoiceForm.items.push({ description: '', quantity: 1, unit_price: 0 })
+  draft.items.push({ description: '', quantity: 1, unit_price: 0 })
 }
 
 function removeItem(idx) {
-  if (invoiceForm.items.length > 1) invoiceForm.items.splice(idx, 1)
+  if (draft.items.length > 1) draft.items.splice(idx, 1)
 }
 
-async function createInvoice() {
+async function saveInvoice() {
   try {
-    const res = await api.post('/api/invoices/', invoiceForm)
+    const res = await api.post('/api/invoices/', draft)
     invoices.value.unshift(res.data)
-    previewInvoice.value = res.data
+    savedInvoice.value = res.data
     const billRes = await api.get('/api/billing/status/')
     billing.value = billRes.data
-    notify(`Invoice ${res.data.invoice_number} imehifadhiwa. Lipia ili kuiona na kudownload PDF.`)
+    notify(`Invoice ${res.data.invoice_number} saved as draft. Payment is required before PDF download or print.`)
   } catch (e) {
-    notify(JSON.stringify(e.response?.data || 'Imeshindikana kutengeneza invoice.'), true)
+    notify(JSON.stringify(e.response?.data || 'Failed to save invoice.'), true)
   }
 }
 
-function loadInvoiceToPreview(inv) {
-  previewInvoice.value = inv
-  invoiceForm.client = inv.client
-  invoiceForm.currency = inv.currency || 'TZS'
-  invoiceForm.tax_rate = Number(inv.tax_rate || 0)
-  invoiceForm.template_style = inv.template_style || 'emerald'
-  invoiceForm.notes = inv.notes || ''
+function selectInvoice(inv) {
+  savedInvoice.value = inv
+  draft.client = inv.client
+  draft.currency = inv.currency || 'TZS'
+  draft.tax_rate = Number(inv.tax_rate || 0)
+  draft.template_style = inv.template_style || 'executive_slate'
+  draft.notes = inv.notes || ''
   if (Array.isArray(inv.items) && inv.items.length) {
-    invoiceForm.items = inv.items.map((i) => ({
+    draft.items = inv.items.map((i) => ({
       description: i.description,
       quantity: Number(i.quantity),
       unit_price: Number(i.unit_price),
     }))
   }
-  activeTab.value = 'invoice'
+  activeNav.value = 'builder'
 }
 
-function openSignModal(inv) {
-  signingInvoice.value = inv
-}
-
-async function saveInvoiceSignature({ file, signerName }) {
-  if (!signingInvoice.value) return
-  savingSignature.value = true
-  try {
-    const fd = new FormData()
-    fd.append('signature', file)
-    if (signerName) fd.append('signer_name', signerName)
-
-    const res = await api.post(`/api/invoices/${signingInvoice.value.id}/signature/`, fd)
-    const idx = invoices.value.findIndex((i) => i.id === res.data.id)
-    if (idx !== -1) invoices.value[idx] = res.data
-    if (previewInvoice.value?.id === res.data.id) previewInvoice.value = res.data
-    notify(`Saini imehifadhiwa kwenye invoice ${res.data.invoice_number}.`)
-    signingInvoice.value = null
-  } catch (e) {
-    notify(JSON.stringify(e.response?.data || 'Imeshindikana kuhifadhi saini.'), true)
-  } finally {
-    savingSignature.value = false
-  }
-}
-
-function openPaymentFor(inv, amount = 1000, currency = 'TZS') {
+function openPayGate(inv, mode, amount = 1000, currency = 'TZS') {
   paymentModal.invoice = inv
+  paymentModal.mode = mode
   paymentModal.amount = Number(amount || 1000)
   paymentModal.currency = currency || 'TZS'
   paymentModal.open = true
 }
 
-async function downloadPdf(inv) {
+async function exportInvoice(inv, mode = 'download') {
   if (!inv?.id) {
-    notify('Hifadhi invoice kwanza kabla ya kudownload PDF.', true)
+    notify('Save the invoice first before downloading or printing.', true)
     return
   }
-
   if (!isInvoicePaid(inv)) {
-    openPaymentFor(inv, 1000, inv.currency || 'TZS')
+    openPayGate(inv, mode, 1000, inv.currency || 'TZS')
     return
   }
 
-  downloadingId.value = inv.id
+  busyAction.value = `${inv.id}:${mode}`
   try {
-    const res = await api.get(`/api/invoices/${inv.id}/pdf/?mode=download`, { responseType: 'blob' })
+    const res = await api.get(`/api/invoices/${inv.id}/pdf/?mode=${mode}`, { responseType: 'blob' })
     const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${inv.invoice_number}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
+    if (mode === 'print') {
+      const win = window.open(url, '_blank', 'noopener,noreferrer')
+      if (win) win.onload = () => win.print()
+    } else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${inv.invoice_number}.pdf`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    }
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    notify(`PDF ya ${inv.invoice_number} imepakuliwa.`)
   } catch (e) {
-    const statusCode = e.response?.status
-    if (statusCode === 402 || statusCode === 403) {
-      let data = {}
-      try {
-        data = JSON.parse(await e.response.data.text())
-      } catch {
-        data = e.response?.data || {}
-      }
-      openPaymentFor(inv, data.single_doc_amount || data.amount || 1000, data.currency || 'TZS')
+    if (e.response?.status === 402 || e.response?.status === 403) {
+      openPayGate(inv, mode, 1000, inv.currency || 'TZS')
       return
     }
-    notify('Imeshindikana kudownload PDF kwa sasa.', true)
+    notify('Unable to generate PDF right now.', true)
   } finally {
-    downloadingId.value = null
+    busyAction.value = ''
   }
 }
 
@@ -311,11 +252,31 @@ async function handlePaymentSubmit(payload) {
       invoice_id: payload.invoiceId,
     })
     paymentModal.open = false
-    notify('Ombi la AzamPay limetumwa kwenye simu yako. Thibitisha malipo kisha bonyeza Download PDF.')
+    notify('AzamPay prompt sent. Confirm payment on your phone, then click Download PDF or Print PDF.')
   } catch (e) {
-    notify(JSON.stringify(e.response?.data || 'Malipo hayajakamilika.'), true)
+    notify(JSON.stringify(e.response?.data || 'Checkout failed.'), true)
   } finally {
     paymentModal.submitting = false
+  }
+}
+
+async function saveInvoiceSignature({ file, signerName }) {
+  if (!signingInvoice.value) return
+  savingSignature.value = true
+  try {
+    const fd = new FormData()
+    fd.append('signature', file)
+    if (signerName) fd.append('signer_name', signerName)
+    const res = await api.post(`/api/invoices/${signingInvoice.value.id}/signature/`, fd)
+    const idx = invoices.value.findIndex((i) => i.id === res.data.id)
+    if (idx !== -1) invoices.value[idx] = res.data
+    if (savedInvoice.value?.id === res.data.id) savedInvoice.value = res.data
+    signingInvoice.value = null
+    notify('Signature attached.')
+  } catch (e) {
+    notify(JSON.stringify(e.response?.data || 'Failed to save signature.'), true)
+  } finally {
+    savingSignature.value = false
   }
 }
 
@@ -325,353 +286,291 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#071310] text-slate-100">
+  <div class="min-h-screen bg-slate-100 text-slate-900">
     <!-- Auth -->
-    <div v-if="!token" class="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,#10b98133,transparent_55%)] p-4">
-      <div class="w-full max-w-md rounded-3xl border border-emerald-500/20 bg-[#0d1f1a] p-7 shadow-2xl">
-        <div class="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
-          FINTECH INVOICE SUITE
-        </div>
-        <h1 class="mt-3 text-3xl font-extrabold tracking-tight text-white">Kedesh PayDocs</h1>
-        <p class="mt-1 text-sm text-emerald-100/70">Invoice za kitaalamu zenye Logo, Mhuri na Sahihi.</p>
+    <div v-if="!token" class="flex min-h-screen items-center justify-center p-4">
+      <div class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-widest text-slate-500">Kedesh PayDocs</p>
+        <h1 class="mt-1 text-2xl font-bold text-slate-900">Corporate Billing</h1>
 
-        <div class="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-[#071310] p-1">
-          <button
-            class="rounded-xl py-2 text-sm font-semibold transition"
-            :class="authMode === 'login' ? 'bg-emerald-500 text-slate-950' : 'text-emerald-100/70'"
-            @click="authMode = 'login'"
-          >Login</button>
-          <button
-            class="rounded-xl py-2 text-sm font-semibold transition"
-            :class="authMode === 'register' ? 'bg-emerald-500 text-slate-950' : 'text-emerald-100/70'"
-            @click="authMode = 'register'"
-          >Register</button>
+        <div class="mt-5 grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
+          <button class="rounded-md py-2" :class="authMode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'" @click="authMode = 'login'">Sign In</button>
+          <button class="rounded-md py-2" :class="authMode === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'" @click="authMode = 'register'">Register</button>
         </div>
 
         <form class="mt-4 space-y-3" @submit.prevent="submitAuth">
-          <input v-model="authForm.username" placeholder="Username" class="w-full rounded-xl border border-emerald-500/20 bg-[#071310] px-4 py-2.5 text-sm text-white outline-none focus:border-emerald-400" required />
-          <input v-if="authMode === 'register'" v-model="authForm.email" type="email" placeholder="Email" class="w-full rounded-xl border border-emerald-500/20 bg-[#071310] px-4 py-2.5 text-sm text-white outline-none focus:border-emerald-400" />
-          <input v-model="authForm.password" type="password" placeholder="Password" class="w-full rounded-xl border border-emerald-500/20 bg-[#071310] px-4 py-2.5 text-sm text-white outline-none focus:border-emerald-400" required />
-          <button class="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 hover:opacity-95">
-            {{ authMode === 'login' ? 'Ingia Kwenye Mfumo' : 'Fungua Akaunti' }}
+          <input v-model="authForm.username" placeholder="Username" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm" required />
+          <input v-if="authMode === 'register'" v-model="authForm.email" type="email" placeholder="Work Email" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm" />
+          <input v-model="authForm.password" type="password" placeholder="Password" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm" required />
+          <button class="w-full rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+            {{ authMode === 'login' ? 'Continue' : 'Create Account' }}
           </button>
         </form>
-        <p v-if="errorMsg" class="mt-3 rounded-xl bg-rose-500/15 p-2.5 text-xs text-rose-300">{{ errorMsg }}</p>
+        <p v-if="errorMsg" class="mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{{ errorMsg }}</p>
       </div>
     </div>
 
-    <!-- Workspace -->
-    <div v-else class="mx-auto max-w-7xl p-4 md:p-6">
-      <header class="no-print mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-emerald-500/20 bg-gradient-to-r from-[#0d221c] via-[#0f2b23] to-[#13261d] p-5 shadow-xl">
-        <div class="flex items-center gap-3">
-          <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-amber-400 font-black text-slate-950">
-            {{ (company.company_name || 'K').slice(0, 2).toUpperCase() }}
-          </div>
+    <!-- Shell -->
+    <div v-else class="flex min-h-screen">
+      <aside class="hidden w-60 flex-col border-r border-slate-200 bg-white p-5 md:flex">
+        <div class="border-b border-slate-100 pb-4">
+          <p class="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Workspace</p>
+          <h2 class="mt-1 truncate text-base font-bold text-slate-900">{{ company.company_name }}</h2>
+          <p v-if="billing" class="mt-1 text-xs text-slate-500">Plan: {{ billing.plan }}</p>
+        </div>
+
+        <nav class="mt-5 space-y-1 text-sm font-medium">
+          <button class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left" :class="activeNav === 'builder' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'" @click="activeNav = 'builder'">
+            <span>Invoice Builder</span>
+          </button>
+          <button class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left" :class="activeNav === 'documents' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'" @click="activeNav = 'documents'">
+            <span>Documents</span>
+            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">{{ invoices.length }}</span>
+          </button>
+          <button class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left" :class="activeNav === 'company' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'" @click="activeNav = 'company'">
+            <span>Company & Stamp</span>
+          </button>
+        </nav>
+
+        <div class="mt-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
+          <p class="font-semibold text-slate-900">Export Gate</p>
+          <p class="mt-1">TZS 1,000 / invoice or TZS 10,000 / month Pro.</p>
+          <button class="mt-3 w-full rounded-lg border border-slate-300 bg-white py-1.5 font-semibold text-slate-700 hover:bg-slate-100" @click="logout">Sign Out</button>
+        </div>
+      </aside>
+
+      <main class="flex-1 p-5 md:p-8">
+        <header class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
-            <div class="flex items-center gap-2">
-              <h1 class="text-xl font-extrabold text-white">{{ company.company_name || 'Invoice SaaS' }}</h1>
-              <span v-if="billing" class="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/30">
-                {{ billing.plan }}
-              </span>
-            </div>
-            <p v-if="billing" class="text-xs text-emerald-100/70">
-              Free invoices: {{ billing.free_invoices_used }}/{{ billing.free_invoices_limit }}
+            <h1 class="text-xl font-bold text-slate-900">
+              {{ activeNav === 'builder' ? 'Invoice Builder' : activeNav === 'documents' ? 'Invoices & Receipts' : 'Company Branding' }}
+            </h1>
+            <p class="text-xs text-slate-500">
+              {{ savedInvoice ? `Active: ${savedInvoice.invoice_number} (${isInvoicePaid(savedInvoice) ? 'PAID' : 'PAYMENT REQUIRED'})` : 'Create a draft invoice to prepare PDF export.' }}
             </p>
           </div>
-        </div>
 
-        <div class="flex flex-wrap gap-2">
-          <button class="rounded-xl px-4 py-2 text-sm font-semibold transition" :class="activeTab === 'invoice' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-emerald-100 hover:bg-white/10'" @click="activeTab = 'invoice'">Live Builder</button>
-          <button class="rounded-xl px-4 py-2 text-sm font-semibold transition" :class="activeTab === 'company' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-emerald-100 hover:bg-white/10'" @click="activeTab = 'company'">Logo & Mhuri</button>
-          <button class="rounded-xl px-4 py-2 text-sm font-semibold transition" :class="activeTab === 'history' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-emerald-100 hover:bg-white/10'" @click="activeTab = 'history'">History ({{ invoices.length }})</button>
-          <button class="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-200 hover:bg-rose-500/20" @click="logout">Logout</button>
-        </div>
-      </header>
-
-      <div v-if="message" class="no-print mb-4 rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">{{ message }}</div>
-      <div v-if="errorMsg" class="no-print mb-4 rounded-2xl border border-rose-400/30 bg-rose-500/15 px-4 py-3 text-sm text-rose-200">{{ errorMsg }}</div>
-
-      <!-- Company Branding -->
-      <div v-if="activeTab === 'company'" class="grid gap-6 md:grid-cols-2">
-        <form class="space-y-3 rounded-3xl border border-emerald-500/20 bg-[#0d1f1a] p-6" @submit.prevent="saveCompany">
-          <h2 class="text-lg font-bold text-white">Branding ya Kampuni</h2>
-          <input v-model="company.company_name" placeholder="Jina la Kampuni" class="w-full rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white" required />
-          <div class="grid gap-3 sm:grid-cols-2">
-            <input v-model="company.phone" placeholder="Simu" class="rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white" />
-            <input v-model="company.email" placeholder="Email" class="rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white" />
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              :disabled="!savedInvoice"
+              @click="exportInvoice(savedInvoice, 'download')"
+            >
+              Download PDF
+            </button>
+            <button
+              type="button"
+              class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              :disabled="!savedInvoice"
+              @click="exportInvoice(savedInvoice, 'print')"
+            >
+              Print PDF
+            </button>
           </div>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <input v-model="company.tin_number" placeholder="TIN Number" class="rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white" />
-            <select v-model="company.default_template" class="rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white">
-              <option v-for="tpl in invoiceTemplates" :key="tpl.id" :value="tpl.id">Default: {{ tpl.name }}</option>
-            </select>
-          </div>
-          <textarea v-model="company.address" placeholder="Anwani" rows="2" class="w-full rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white"></textarea>
-          <textarea v-model="company.payment_details" placeholder="AzamPay / Bank / Lipa Details" rows="2" class="w-full rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white"></textarea>
+        </header>
 
-          <div class="grid gap-3 sm:grid-cols-3">
-            <label class="rounded-xl border border-dashed border-emerald-400/40 p-3 text-xs text-emerald-100">
-              Logo (PNG)
-              <input type="file" accept="image/*" class="mt-1 block w-full text-[11px]" @change="onFileChange('logo', $event)" />
-            </label>
-            <label class="rounded-xl border border-dashed border-amber-400/40 p-3 text-xs text-amber-200">
-              Mhuri / Stamp
-              <input type="file" accept="image/*" class="mt-1 block w-full text-[11px]" @change="onFileChange('stamp', $event)" />
-            </label>
-            <label class="rounded-xl border border-dashed border-teal-400/40 p-3 text-xs text-teal-200">
-              Sahihi / Sign
-              <input type="file" accept="image/*" class="mt-1 block w-full text-[11px]" @change="onFileChange('signature', $event)" />
-            </label>
-          </div>
-          <button class="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400">Hifadhi Branding</button>
-        </form>
+        <div v-if="message" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">{{ message }}</div>
+        <div v-if="errorMsg" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">{{ errorMsg }}</div>
 
-        <div class="rounded-3xl border border-emerald-500/20 bg-[#0d1f1a] p-6">
-          <h2 class="mb-4 text-lg font-bold text-white">Uhakiki wa Logo, Mhuri & Sahihi</h2>
-          <div class="grid grid-cols-3 gap-4 text-center text-xs">
-            <div class="rounded-2xl bg-white p-4 text-slate-800">
-              <img v-if="company.logo_url" :src="company.logo_url" class="mx-auto h-16 object-contain" />
-              <div v-else class="flex h-16 items-center justify-center text-slate-400">No Logo</div>
-              <p class="mt-2 font-semibold">Logo</p>
-            </div>
-            <div class="rounded-2xl bg-white p-4 text-slate-800">
-              <img v-if="company.stamp_url" :src="company.stamp_url" class="mx-auto h-16 object-contain" />
-              <div v-else class="flex h-16 items-center justify-center text-slate-400">No Stamp</div>
-              <p class="mt-2 font-semibold">Mhuri</p>
-            </div>
-            <div class="rounded-2xl bg-white p-4 text-slate-800">
-              <img v-if="company.signature_url" :src="company.signature_url" class="mx-auto h-16 object-contain" />
-              <div v-else class="flex h-16 items-center justify-center text-slate-400">No Sign</div>
-              <p class="mt-2 font-semibold">Sahihi</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Invoice Builder + Template Gallery + Locked/Unlocked A4 Preview -->
-      <div v-if="activeTab === 'invoice'" class="space-y-6">
-        <div class="no-print">
-          <TemplatePicker v-model="invoiceForm.template_style" :templates="invoiceTemplates" />
-        </div>
-
-        <div class="grid gap-6 lg:grid-cols-12">
-          <div class="no-print space-y-4 rounded-3xl border border-emerald-500/20 bg-[#0d1f1a] p-6 lg:col-span-5">
-            <div class="flex items-center justify-between">
-              <h2 class="text-base font-bold text-amber-300">1. Ongeza Mteja</h2>
-              <button
-                type="button"
-                class="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20"
-                @click="setDefaultTemplate"
-              >
-                Weka {{ activeTemplateMeta.name }} Default
-              </button>
-            </div>
-
-            <div class="grid gap-2 sm:grid-cols-2">
-              <input v-model="newClient.name" placeholder="Jina la Mteja" class="rounded-xl border border-white/10 bg-[#071310] px-3 py-2 text-sm text-white" />
-              <input v-model="newClient.phone" placeholder="Simu" class="rounded-xl border border-white/10 bg-[#071310] px-3 py-2 text-sm text-white" />
-            </div>
-            <button class="rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-white/15" @click="createClient">+ Hifadhi Mteja</button>
-
-            <hr class="border-white/10" />
-            <h2 class="text-base font-bold text-emerald-300">2. Maelezo ya Invoice</h2>
-            <div class="grid gap-2 sm:grid-cols-3">
-              <select v-model="invoiceForm.client" class="rounded-xl border border-white/10 bg-[#071310] px-3 py-2 text-sm text-white">
-                <option value="" disabled>Mteja</option>
-                <option v-for="c in clients" :key="c.id" :value="c.id">{{ c.name }}</option>
-              </select>
-              <input v-model="invoiceForm.currency" class="rounded-xl border border-white/10 bg-[#071310] px-3 py-2 text-sm text-white" />
-              <input v-model.number="invoiceForm.tax_rate" type="number" step="0.01" placeholder="VAT %" class="rounded-xl border border-white/10 bg-[#071310] px-3 py-2 text-sm text-white" />
-            </div>
-
-            <div class="space-y-2">
-              <div v-for="(item, idx) in invoiceForm.items" :key="idx" class="grid grid-cols-12 gap-2">
-                <input v-model="item.description" placeholder="Huduma / Bidhaa" class="col-span-6 rounded-xl border border-white/10 bg-[#071310] px-2.5 py-2 text-xs text-white" />
-                <input v-model.number="item.quantity" type="number" min="1" class="col-span-2 rounded-xl border border-white/10 bg-[#071310] px-2 py-2 text-xs text-white" />
-                <input v-model.number="item.unit_price" type="number" min="0" class="col-span-3 rounded-xl border border-white/10 bg-[#071310] px-2 py-2 text-xs text-white" />
-                <button class="col-span-1 rounded-lg bg-rose-500/20 text-xs text-rose-200" @click="removeItem(idx)">x</button>
-              </div>
-              <button class="text-xs font-semibold text-emerald-400" @click="addItem">+ Ongeza Line Item</button>
-            </div>
-
-            <textarea v-model="invoiceForm.notes" rows="2" class="w-full rounded-xl border border-white/10 bg-[#071310] px-3 py-2 text-xs text-white"></textarea>
-
-            <div class="flex flex-wrap gap-2 pt-1">
-              <button class="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-4 py-2.5 text-sm font-bold text-slate-950" @click="createInvoice">Hifadhi Invoice</button>
-              <button
-                type="button"
-                class="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                :disabled="!previewInvoice || downloadingId === previewInvoice?.id"
-                @click="downloadPdf(previewInvoice)"
-              >
-                {{ downloadingId === previewInvoice?.id ? 'Inapakua...' : 'Download PDF' }}
-              </button>
-            </div>
-          </div>
-
-          <!-- A4 Paper Preview (Locked until paid) -->
-          <div class="relative min-h-[520px] overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl lg:col-span-7" :class="themeClasses.sheet">
-            <div class="h-2.5 w-full" :class="themeClasses.bar"></div>
-
-            <div v-if="!isPreviewUnlocked" class="flex h-[510px] flex-col items-center justify-center bg-slate-950/90 p-8 text-center text-white">
-              <span class="rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
-                INVOICE IMEFUNGWA MPAKA MALIPO
-              </span>
-              <h3 class="mt-4 text-2xl font-black">
-                {{ previewInvoice?.invoice_number || 'Preview Imefichwa' }}
-              </h3>
-              <p class="mt-2 max-w-md text-sm text-slate-300">
-                Hujaweza kuona wala kudownload invoice hii mpaka malipo ya AzamPay yathibitishwe.
-              </p>
-              <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <!-- Builder -->
+        <div v-if="activeNav === 'builder'" class="grid gap-6 xl:grid-cols-12">
+          <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-5">
+            <div>
+              <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Office Layout</label>
+              <div class="mt-2 grid grid-cols-2 gap-2">
                 <button
+                  v-for="t in officeTemplates"
+                  :key="t.id"
                   type="button"
-                  class="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400"
-                  @click="downloadPdf(previewInvoice)"
+                  class="rounded-xl border p-3 text-left transition"
+                  :class="draft.template_style === t.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'"
+                  @click="draft.template_style = t.id"
                 >
-                  Download PDF (Lipia TZS 1,000)
+                  <p class="text-xs font-bold">{{ t.name }}</p>
+                  <p class="text-[11px] opacity-70">{{ t.tag }}</p>
                 </button>
               </div>
             </div>
 
-            <div v-else class="relative p-8">
-              <div class="flex items-start justify-between" :class="themeClasses.headerWrap">
+            <div class="border-t border-slate-100 pt-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Client & Billing Terms</h3>
+              </div>
+              <div class="mt-2 grid gap-2 sm:grid-cols-3">
+                <select v-model="draft.client" class="col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                  <option value="" disabled>Select client</option>
+                  <option v-for="c in clients" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+                <input v-model.number="draft.tax_rate" type="number" step="0.01" placeholder="VAT %" class="rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+
+              <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                <input v-model="newClient.name" placeholder="New client name" class="rounded-lg border border-slate-200 px-3 py-2 text-xs" />
+                <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" @click="createClient">+ Add Client</button>
+              </div>
+            </div>
+
+            <div class="border-t border-slate-100 pt-4 space-y-2">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Line Items</h3>
+              <div v-for="(item, idx) in draft.items" :key="idx" class="grid grid-cols-12 gap-2">
+                <input v-model="item.description" placeholder="Description" class="col-span-6 rounded-lg border border-slate-300 px-2.5 py-2 text-xs" />
+                <input v-model.number="item.quantity" type="number" min="1" class="col-span-2 rounded-lg border border-slate-300 px-2 py-2 text-xs" />
+                <input v-model.number="item.unit_price" type="number" min="0" class="col-span-3 rounded-lg border border-slate-300 px-2 py-2 text-xs" />
+                <button type="button" class="col-span-1 rounded-lg border border-slate-200 text-xs text-slate-500 hover:text-rose-600" @click="removeItem(idx)">×</button>
+              </div>
+              <button type="button" class="text-xs font-semibold text-slate-700 underline" @click="addItem">+ Add line item</button>
+            </div>
+
+            <textarea v-model="draft.notes" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"></textarea>
+
+            <div class="flex gap-2 pt-2">
+              <button type="button" class="flex-1 rounded-lg bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800" @click="saveInvoice">
+                Save Draft Invoice
+              </button>
+              <button type="button" class="rounded-lg border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50" @click="exportInvoice(savedInvoice, 'download')">
+                Download PDF
+              </button>
+            </div>
+          </section>
+
+          <!-- Clean A4 Corporate Sheet -->
+          <section class="xl:col-span-7">
+            <div
+              class="rounded-2xl border bg-white p-8 shadow-sm"
+              :class="{
+                'border-slate-300': draft.template_style === 'executive_slate',
+                'border-slate-900': draft.template_style === 'tax_ledger',
+                'border-slate-200': draft.template_style === 'nordic_minimal',
+                'border-stone-400 font-serif': draft.template_style === 'legal_formal',
+              }"
+            >
+              <div v-if="savedInvoice && !isInvoicePaid(savedInvoice)" class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
                 <div>
-                  <img v-if="company.logo_url" :src="company.logo_url" class="mb-2 h-14 object-contain" />
-                  <h3 class="text-xl font-black">{{ company.company_name }}</h3>
-                  <p class="text-xs" :class="themeClasses.headerSub">{{ company.address }}</p>
-                  <p class="text-xs" :class="themeClasses.headerSub">{{ company.phone }} • {{ company.email }}</p>
+                  <p class="font-bold">Official PDF Locked — Payment Required</p>
+                  <p class="text-amber-800">Pay TZS 1,000 for this invoice or TZS 10,000/month Pro to download or print.</p>
+                </div>
+                <button type="button" class="rounded-lg bg-slate-900 px-3.5 py-2 font-semibold text-white" @click="openPayGate(savedInvoice, 'download', 1000, savedInvoice.currency)">
+                  Pay & Download
+                </button>
+              </div>
+
+              <div class="flex items-start justify-between border-b border-slate-200 pb-6">
+                <div>
+                  <img v-if="company.logo_url" :src="company.logo_url" class="mb-3 h-12 object-contain" />
+                  <h2 class="text-lg font-bold text-slate-900">{{ company.company_name }}</h2>
+                  <p class="text-xs text-slate-500">{{ company.address }}</p>
+                  <p class="text-xs text-slate-500">{{ company.phone }} · {{ company.email }}</p>
+                  <p v-if="company.tin_number" class="mt-1 text-xs font-medium text-slate-700">TIN: {{ company.tin_number }}</p>
                 </div>
                 <div class="text-right">
-                  <span class="inline-block rounded-full px-3 py-1 text-[11px] font-bold tracking-wider ring-1" :class="themeClasses.badge">
-                    {{ activeTemplateMeta.docLabel }}
-                  </span>
-                  <div v-if="previewInvoice?.invoice_number" class="mt-2 text-xs font-bold">{{ previewInvoice.invoice_number }}</div>
-                  <div class="mt-1 text-xs" :class="themeClasses.headerSub">Currency: <strong>{{ invoiceForm.currency }}</strong></div>
+                  <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Tax Invoice</p>
+                  <p class="mt-1 text-base font-bold text-slate-900">{{ savedInvoice?.invoice_number || 'DRAFT-NEW' }}</p>
+                  <p class="mt-2 text-xs text-slate-500">Bill To: <strong class="text-slate-800">{{ selectedClient?.name || savedInvoice?.client_name || 'Client' }}</strong></p>
                 </div>
               </div>
 
-              <table class="mt-6 w-full border-collapse text-sm">
+              <table class="mt-6 w-full border-collapse text-xs">
                 <thead>
-                  <tr class="text-left text-xs uppercase tracking-wider" :class="themeClasses.thead">
-                    <th class="rounded-l-lg p-3">Item / Service</th>
-                    <th class="p-3">Qty</th>
-                    <th class="p-3">Price</th>
-                    <th class="rounded-r-lg p-3 text-right">Total</th>
+                  <tr class="border-b border-slate-900 text-left uppercase tracking-wider text-slate-600">
+                    <th class="py-2.5">Description</th>
+                    <th class="py-2.5 text-right">Qty</th>
+                    <th class="py-2.5 text-right">Unit Price</th>
+                    <th class="py-2.5 text-right">Amount</th>
                   </tr>
                 </thead>
-                <tbody>
-                  <tr v-for="(item, i) in invoiceForm.items" :key="i" class="border-b border-slate-100">
-                    <td class="p-3 font-medium text-slate-800">{{ item.description || '-' }}</td>
-                    <td class="p-3 text-slate-600">{{ item.quantity }}</td>
-                    <td class="p-3 text-slate-600">{{ Number(item.unit_price).toLocaleString() }}</td>
-                    <td class="p-3 text-right font-semibold text-slate-900">{{ (item.quantity * item.unit_price).toLocaleString() }}</td>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="(item, i) in draft.items" :key="i">
+                    <td class="py-3 text-slate-900">{{ item.description || '—' }}</td>
+                    <td class="py-3 text-right tabular-nums text-slate-600">{{ item.quantity }}</td>
+                    <td class="py-3 text-right tabular-nums text-slate-600">{{ Number(item.unit_price).toLocaleString() }}</td>
+                    <td class="py-3 text-right font-semibold tabular-nums text-slate-900">{{ (item.quantity * item.unit_price).toLocaleString() }}</td>
                   </tr>
                 </tbody>
               </table>
 
-              <div class="mt-5 ml-auto w-72 space-y-2 rounded-2xl bg-slate-50 p-4 text-sm">
-                <div class="flex justify-between text-slate-600"><span>Subtotal</span><span>{{ invoiceForm.currency }} {{ subtotal.toLocaleString() }}</span></div>
-                <div class="flex justify-between text-slate-600"><span>VAT ({{ invoiceForm.tax_rate }}%)</span><span>{{ invoiceForm.currency }} {{ taxAmount.toLocaleString() }}</span></div>
-                <div class="flex justify-between border-t border-slate-200 pt-2 text-base font-black" :class="themeClasses.total">
-                  <span>TOTAL DUE</span>
-                  <span>{{ invoiceForm.currency }} {{ grandTotal.toLocaleString() }}</span>
-                </div>
+              <div class="mt-6 ml-auto w-64 space-y-1.5 border-t border-slate-200 pt-4 text-xs">
+                <div class="flex justify-between text-slate-600"><span>Subtotal</span><span class="tabular-nums">{{ draft.currency }} {{ subtotal.toLocaleString() }}</span></div>
+                <div class="flex justify-between text-slate-600"><span>VAT ({{ draft.tax_rate }}%)</span><span class="tabular-nums">{{ draft.currency }} {{ taxAmount.toLocaleString() }}</span></div>
+                <div class="flex justify-between border-t border-slate-900 pt-2 text-sm font-bold text-slate-900"><span>Total Due</span><span class="tabular-nums">{{ draft.currency }} {{ grandTotal.toLocaleString() }}</span></div>
               </div>
 
-              <div class="mt-8 flex items-end justify-between gap-4 border-t border-slate-200 pt-5 text-xs">
-                <div class="max-w-sm whitespace-pre-line text-slate-600">
-                  <p class="mb-1 font-bold text-slate-900">Payment Instructions</p>
-                  {{ company.payment_details }}
-                  <p class="mt-2 italic text-slate-500">{{ invoiceForm.notes }}</p>
+              <div class="mt-10 flex items-end justify-between gap-6 border-t border-slate-100 pt-5 text-xs text-slate-600">
+                <div class="max-w-sm whitespace-pre-line">
+                  <p class="font-semibold text-slate-900">Settlement Instructions</p>
+                  <p class="mt-1">{{ company.payment_details }}</p>
+                  <p class="mt-2 text-slate-500">{{ draft.notes }}</p>
                 </div>
-                <div class="min-w-[160px] text-center">
-                  <img v-if="company.stamp_url" :src="company.stamp_url" class="mx-auto h-20 object-contain" />
-                  <img v-if="activeSignatureUrl" :src="activeSignatureUrl" class="mx-auto -mt-4 h-12 object-contain" />
-                  <div class="mt-1 border-t border-slate-400 pt-1 text-[11px] font-semibold text-slate-700">
-                    {{ activeSignerName }}
-                  </div>
-                  <div v-if="previewInvoice?.signed_at" class="text-[10px] text-slate-400">
-                    Signed: {{ new Date(previewInvoice.signed_at).toLocaleString() }}
-                  </div>
+                <div class="w-44 text-center">
+                  <img v-if="company.stamp_url" :src="company.stamp_url" class="mx-auto h-16 object-contain opacity-90" />
+                  <div class="mt-2 border-t border-slate-400 pt-1 font-medium text-slate-700">Authorized Signatory</div>
                 </div>
               </div>
-
-              <div
-                v-if="themeClasses.wave"
-                class="pointer-events-none absolute inset-x-0 bottom-0 h-14"
-                :style="{ background: themeClasses.wave }"
-              ></div>
             </div>
-          </div>
+          </section>
         </div>
-      </div>
 
-      <!-- History -->
-      <div v-if="activeTab === 'history'" class="rounded-3xl border border-emerald-500/20 bg-[#0d1f1a] p-6">
-        <h2 class="mb-4 text-lg font-bold text-white">Invoices Zilizotengenezwa</h2>
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-sm">
+        <!-- Documents -->
+        <section v-if="activeNav === 'documents'" class="rounded-2xl border border-slate-200 bg-white p-5">
+          <table class="w-full border-collapse text-xs">
             <thead>
-              <tr class="border-b border-white/10 text-left text-xs uppercase text-emerald-300">
-                <th class="p-3">Number</th>
-                <th class="p-3">Client</th>
-                <th class="p-3">Template</th>
-                <th class="p-3">Signature</th>
-                <th class="p-3">Total</th>
-                <th class="p-3">Status</th>
-                <th class="p-3">Action</th>
+              <tr class="border-b border-slate-200 text-left uppercase text-slate-500">
+                <th class="py-3">Number</th>
+                <th class="py-3">Client</th>
+                <th class="py-3">Total</th>
+                <th class="py-3">Status</th>
+                <th class="py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              <tr v-for="inv in invoices" :key="inv.id" class="border-b border-white/5">
-                <td class="p-3 font-semibold text-white">{{ inv.invoice_number }}</td>
-                <td class="p-3 text-emerald-100/80">{{ inv.client_name }}</td>
-                <td class="p-3 text-xs text-emerald-200/80">{{ inv.template_style || 'emerald' }}</td>
-                <td class="p-3">
-                  <div class="flex items-center gap-2">
-                    <img v-if="inv.signature_url" :src="inv.signature_url" alt="Signature" class="h-8 w-16 rounded bg-white object-contain p-0.5" />
-                    <span v-else class="text-xs text-slate-400">Bado</span>
-                    <span v-if="inv.signer_name" class="text-[11px] text-emerald-200/80">{{ inv.signer_name }}</span>
-                  </div>
-                </td>
-                <td class="p-3 font-bold text-amber-300">{{ inv.currency }} {{ inv.total }}</td>
-                <td class="p-3">
-                  <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="isInvoicePaid(inv) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'">
-                    {{ isInvoicePaid(inv) ? 'PAID' : inv.status }}
+            <tbody class="divide-y divide-slate-100">
+              <tr v-for="inv in invoices" :key="inv.id">
+                <td class="py-3 font-semibold text-slate-900">{{ inv.invoice_number }}</td>
+                <td class="py-3 text-slate-600">{{ inv.client_name }}</td>
+                <td class="py-3 font-semibold tabular-nums text-slate-900">{{ inv.currency }} {{ inv.total }}</td>
+                <td class="py-3">
+                  <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="isInvoicePaid(inv) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">
+                    {{ isInvoicePaid(inv) ? 'PAID' : 'UNPAID' }}
                   </span>
                 </td>
-                <td class="p-3">
-                  <div class="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      class="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
-                      @click="loadInvoiceToPreview(inv)"
-                    >
-                      {{ isInvoicePaid(inv) ? 'Hakiki' : 'Imefungwa' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-400/25"
-                      @click="openSignModal(inv)"
-                    >
-                      {{ inv.signature ? 'Saini Upya' : 'Saini (Simu)' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                      :disabled="downloadingId === inv.id"
-                      @click="downloadPdf(inv)"
-                    >
-                      {{ downloadingId === inv.id ? 'Inapakua...' : 'Download PDF' }}
-                    </button>
+                <td class="py-3 text-right">
+                  <div class="inline-flex gap-2">
+                    <button type="button" class="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold text-slate-700" @click="selectInvoice(inv)">Open</button>
+                    <button type="button" class="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold text-slate-700" @click="signingInvoice = inv">Sign</button>
+                    <button type="button" class="rounded-lg bg-slate-900 px-3 py-1 font-semibold text-white" @click="exportInvoice(inv, 'download')">Download PDF</button>
+                    <button type="button" class="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold text-slate-700" @click="exportInvoice(inv, 'print')">Print</button>
                   </div>
                 </td>
               </tr>
             </tbody>
           </table>
-        </div>
-      </div>
+        </section>
+
+        <!-- Company Branding -->
+        <section v-if="activeNav === 'company'" class="grid gap-6 md:grid-cols-2">
+          <form class="space-y-3 rounded-2xl border border-slate-200 bg-white p-6" @submit.prevent="saveCompany">
+            <input v-model="company.company_name" placeholder="Company Name" class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm" required />
+            <div class="grid gap-3 sm:grid-cols-2">
+              <input v-model="company.phone" placeholder="Phone" class="rounded-lg border border-slate-300 px-3.5 py-2 text-sm" />
+              <input v-model="company.email" placeholder="Email" class="rounded-lg border border-slate-300 px-3.5 py-2 text-sm" />
+            </div>
+            <input v-model="company.tin_number" placeholder="TIN / Tax ID" class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm" />
+            <textarea v-model="company.address" rows="2" placeholder="Address" class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"></textarea>
+            <textarea v-model="company.payment_details" rows="2" placeholder="Payment Details" class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"></textarea>
+            <div class="grid gap-2 sm:grid-cols-3 text-xs">
+              <label class="rounded-lg border border-dashed border-slate-300 p-2.5">Logo <input type="file" accept="image/*" class="mt-1 w-full" @change="onFileChange('logo', $event)" /></label>
+              <label class="rounded-lg border border-dashed border-slate-300 p-2.5">Stamp <input type="file" accept="image/*" class="mt-1 w-full" @change="onFileChange('stamp', $event)" /></label>
+              <label class="rounded-lg border border-dashed border-slate-300 p-2.5">Sign <input type="file" accept="image/*" class="mt-1 w-full" @change="onFileChange('signature', $event)" /></label>
+            </div>
+            <button class="rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white">Save Branding</button>
+          </form>
+
+          <div class="grid grid-cols-3 gap-4 rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs">
+            <div class="rounded-xl border border-slate-100 p-4"><img v-if="company.logo_url" :src="company.logo_url" class="mx-auto h-16 object-contain" /><p class="mt-2 font-semibold">Logo</p></div>
+            <div class="rounded-xl border border-slate-100 p-4"><img v-if="company.stamp_url" :src="company.stamp_url" class="mx-auto h-16 object-contain" /><p class="mt-2 font-semibold">Stamp</p></div>
+            <div class="rounded-xl border border-slate-100 p-4"><img v-if="company.signature_url" :src="company.signature_url" class="mx-auto h-16 object-contain" /><p class="mt-2 font-semibold">Signature</p></div>
+          </div>
+        </section>
+      </main>
     </div>
 
     <MobileSignModal
