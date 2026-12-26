@@ -20,11 +20,29 @@ const showPayment = ref(false)
 const showSignature = ref(false)
 const showMobileSign = ref(false)
 const showTemplatePicker = ref(false)
-const selectedTemplate = ref('classic')
+const selectedTemplate = ref('ledger')          // ⬅️ 'ledger' kama LBC
 const currentInvoice = ref(null)
 const toast = ref(null)
 
 const isAuthed = computed(() => !!localStorage.getItem('access_token'))
+
+// ⬇️ COMPANY INFO (LBC)
+const companyInfo = {
+  name: 'L WAGAKA BUSINESS CONSULTANT',
+  address: 'Tabata Kinyerezi, Ilala\nDar Es Salaam',
+  email: 'support@lwagakaconsultant.com',
+  phone: '+255792196173',
+  bank: {
+    accountName: 'Lwagaka Business Consultant',
+    accountNumber: '015C000UN7L00',
+    bankName: 'CRDB',
+  },
+  stampUrl: '/stamp.png',   // weka public/stamp.png (optional — kuna fallback)
+  signUrl: '/sign.png',     // weka public/sign.png (optional)
+  terms: 'This proforma invoice is valid for 7 days',
+  footerNote: 'NB: This invoice shall be valid only when duly signed and stamped by the LBC.',
+  thanks: 'Thank for your business with us!',
+}
 
 onMounted(() => {
   if (isAuthed.value) {
@@ -114,20 +132,24 @@ function logout() {
   invoices.value = []
 }
 
+// ⬇️ DEMO INVOICE — inafanana na LBC sample
 const demoInvoice = computed(() => ({
   id: null,
-  number: `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9999)).padStart(4, '0')}`,
-  date: new Date().toISOString().slice(0, 10),
-  dueDate: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
+  number: 'LBC/INV/TRA-RT/2607-023',
+  date: '2026-07-21',
+  dueDate: '2026-07-28',
   status: 'draft',
   currency: 'TSh',
-  from: { name: 'Kampuni Yako Ltd', email: 'info@kampuni.co.tz', phone: '+255 700 000 000', address: 'Dar es Salaam, Tanzania' },
-  to: { name: 'Mteja Mfano', email: 'mteja@email.com', phone: '+255 711 111 111', address: 'Arusha, Tanzania' },
+  to: {
+    name: 'KEDESH LIMITED',
+    address: 'DODOMA',
+    phone: '+255 752 128 096',
+    email: '',
+  },
   items: [
-    { description: 'Huduma ya Ushauri', qty: 1, price: 500000, tax: 0 },
-    { description: 'Ufungaji wa Mfumo', qty: 2, price: 250000, tax: 18 },
+    { description: 'TRA monthly return (June, July)', qty: 2, price: 60000, tax: 0 },
   ],
-  notes: 'Asante kwa kufanya kazi nasi.',
+  notes: '',
 }))
 </script>
 
@@ -213,6 +235,7 @@ const demoInvoice = computed(() => ({
               <InvoicePreview
                 :invoice="editingInvoice || demoInvoice"
                 :template="selectedTemplate"
+                :company="companyInfo"
                 @pay="openPayment"
                 @sign="openSignature"
                 @mobile-sign="openMobileSign"
