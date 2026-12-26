@@ -38,6 +38,18 @@ SINGLE_DOC_PRICE_TZS = 1000
 PRO_MONTHLY_PRICE_TZS = 10000
 
 
+def _is_invoice_export_authorized(user, invoice: Invoice) -> tuple[bool, Subscription]:
+    sub, _ = Subscription.objects.get_or_create(user=user)
+    if sub.is_pro_active:
+        return True, sub
+    paid_single_doc = PaymentTransaction.objects.filter(
+        user=user,
+        invoice=invoice,
+        status="PAID",
+    ).exists()
+    return paid_single_doc, sub
+
+
 class CompanyProfileAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -133,25 +145,26 @@ class InvoicePDFDownloadAPIView(APIView):
             id=invoice_id,
             user=request.user,
         )
-        sub, _ = Subscription.objects.get_or_create(user=request.user)
-        paid_single_doc = PaymentTransaction.objects.filter(
-            user=request.user,
-            invoice=invoice,
-            status="PAID",
-        ).exists()
 
-        # Mlango wa malipo wakati wa kudownload PDF
-        if not sub.is_pro_active and not paid_single_doc:
+        export_mode = (request.query_params.get("mode") or "").strip().lower()
+        is_print = export_mode == "print" or request.query_params.get("print") == "1"
+
+        authorized, _sub = _is_invoice_export_authorized(request.user, invoice)
+
+        # Mlango wa malipo kabla ya kudownload au kuprint PDF
+        if not authorized:
             return Response(
                 {
-                    "detail": "Lipia TZS 1,000 kwa invoice hii au TZS 10,000 kwa mwezi mzima (unlimited).",
+                    "detail": "Lipia TZS 1,000 kwa invoice hii au TZS 10,000 kwa mwezi mzima (unlimited) ili kudownload au kuprint.",
                     "payment_required": True,
+                    "requested_action": "print" if is_print else "download",
                     "invoice_id": str(invoice.id),
                     "invoice_number": invoice.invoice_number,
                     "currency": "TZS",
                     "single_doc_amount": SINGLE_DOC_PRICE_TZS,
                     "pro_monthly_amount": PRO_MONTHLY_PRICE_TZS,
                     "amount": SINGLE_DOC_PRICE_TZS,
+                    "checkout_endpoint": "/api/billing/checkout/",
                 },
                 status=status.HTTP_402_PAYMENT_REQUIRED,
             )
@@ -176,7 +189,7 @@ class InvoicePDFDownloadAPIView(APIView):
         if not WEASYPRINT_AVAILABLE:
             return Response(
                 {
-                    "detail": "WeasyPrint GTK/Pango runtime haipo kwenye Windows hii. Tumia Ubuntu VPS au weka GTK3/MSYS2.",
+                    "detail": "WeasyPrint GTK/Pango runtime haipo kwenye mazingira haya.",
                     "invoice_number": invoice.invoice_number,
                     "template_style": invoice.template_style,
                     "signed_at": invoice.signed_at,
@@ -188,5 +201,6 @@ class InvoicePDFDownloadAPIView(APIView):
 
         pdf_bytes = HTML(string=html_string, base_url=request.build_absolute_uri("/")).write_pdf()
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = f'attachment; filename="{invoice.invoice_number}.pdf"'
+        disposition = "inline" if is_print else "attachment"
+        response["Content-Disposition"] = f'{disposition}; filename="{invoice.invoice_number}.pdf"'
         return response

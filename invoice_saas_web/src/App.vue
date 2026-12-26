@@ -19,11 +19,12 @@ const invoices = ref([])
 const signingInvoice = ref(null)
 const savingSignature = ref(false)
 const previewInvoice = ref(null)
+const downloadingId = ref(null)
 
 const paymentModal = reactive({
   open: false,
   invoice: null,
-  amount: 15000,
+  amount: 1000,
   currency: 'TZS',
   submitting: false,
 })
@@ -42,106 +43,16 @@ const invoiceTemplates = [
 ]
 
 const templateThemes = {
-  emerald: {
-    bar: 'bg-gradient-to-r from-emerald-600 via-teal-500 to-amber-500',
-    badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-    thead: 'bg-slate-900 text-emerald-300',
-    total: 'text-emerald-800',
-    headerWrap: 'border-b border-slate-200 pb-5 mb-5',
-    headerSub: 'text-slate-500',
-    wave: '',
-    sheet: '',
-  },
-  corporate: {
-    bar: 'bg-gradient-to-r from-slate-900 via-blue-900 to-slate-800',
-    badge: 'bg-blue-50 text-blue-800 ring-blue-200',
-    thead: 'bg-blue-950 text-blue-100',
-    total: 'text-blue-900',
-    headerWrap: 'bg-slate-900 text-white -mx-8 -mt-8 px-8 py-6 mb-6',
-    headerSub: 'text-slate-300',
-    wave: '',
-    sheet: '',
-  },
-  minimal: {
-    bar: 'bg-zinc-900',
-    badge: 'bg-zinc-100 text-zinc-800 ring-zinc-300',
-    thead: 'bg-zinc-100 text-zinc-900 border-y border-zinc-900',
-    total: 'text-zinc-900',
-    headerWrap: 'border-b-2 border-zinc-900 pb-5 mb-5',
-    headerSub: 'text-zinc-500',
-    wave: '',
-    sheet: '',
-  },
-  royal_gold: {
-    bar: 'bg-gradient-to-r from-stone-900 via-amber-600 to-yellow-400',
-    badge: 'bg-amber-50 text-amber-800 ring-amber-300',
-    thead: 'bg-stone-900 text-amber-300',
-    total: 'text-amber-800',
-    headerWrap: 'bg-stone-950 text-amber-50 -mx-8 -mt-8 px-8 py-6 mb-6',
-    headerSub: 'text-amber-200/75',
-    wave: '',
-    sheet: '',
-  },
-  sunset_coral: {
-    bar: 'bg-gradient-to-r from-rose-600 to-orange-400',
-    badge: 'bg-rose-50 text-rose-700 ring-rose-200',
-    thead: 'bg-rose-950 text-orange-200',
-    total: 'text-rose-700',
-    headerWrap: 'border-b-2 border-rose-500/40 pb-5 mb-5',
-    headerSub: 'text-slate-500',
-    wave: 'linear-gradient(135deg, transparent 45%, rgba(225,29,72,0.16), rgba(251,146,60,0.28))',
-    sheet: '',
-  },
-  ocean_teal: {
-    bar: 'bg-gradient-to-r from-teal-900 to-cyan-500',
-    badge: 'bg-cyan-50 text-cyan-800 ring-cyan-200',
-    thead: 'bg-teal-950 text-cyan-200',
-    total: 'text-teal-800',
-    headerWrap: 'bg-teal-950 text-white -mx-8 -mt-8 px-8 py-6 mb-6',
-    headerSub: 'text-cyan-100/75',
-    wave: 'linear-gradient(135deg, transparent 45%, rgba(15,118,110,0.14), rgba(6,182,212,0.26))',
-    sheet: '',
-  },
-  crimson_bold: {
-    bar: 'bg-gradient-to-r from-red-950 to-rose-600',
-    badge: 'bg-red-50 text-red-800 ring-red-200',
-    thead: 'bg-red-950 text-red-100',
-    total: 'text-red-800',
-    headerWrap: 'border-b-4 border-red-900 pb-5 mb-5',
-    headerSub: 'text-slate-500',
-    wave: '',
-    sheet: '',
-  },
-  forest_botanical: {
-    bar: 'bg-gradient-to-r from-green-900 to-lime-600',
-    badge: 'bg-lime-50 text-lime-900 ring-lime-300',
-    thead: 'bg-green-950 text-lime-200',
-    total: 'text-green-900',
-    headerWrap: 'bg-[#f4f7f2] border-b border-green-900/20 -mx-8 -mt-8 px-8 py-6 mb-6',
-    headerSub: 'text-green-900/70',
-    wave: 'linear-gradient(135deg, transparent 45%, rgba(20,83,45,0.12), rgba(101,163,13,0.24))',
-    sheet: '',
-  },
-  indigo_saas: {
-    bar: 'bg-gradient-to-r from-indigo-900 to-violet-500',
-    badge: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-    thead: 'bg-indigo-950 text-violet-200',
-    total: 'text-indigo-800',
-    headerWrap: 'bg-gradient-to-r from-indigo-950 to-violet-900 text-white -mx-8 -mt-8 px-8 py-6 mb-6',
-    headerSub: 'text-indigo-200',
-    wave: '',
-    sheet: '',
-  },
-  monochrome_pro: {
-    bar: 'bg-black',
-    badge: 'bg-neutral-100 text-black ring-black/20',
-    thead: 'bg-black text-white',
-    total: 'text-black',
-    headerWrap: 'border-2 border-black p-4 mb-6',
-    headerSub: 'text-neutral-600',
-    wave: '',
-    sheet: 'ring-2 ring-inset ring-black/80',
-  },
+  emerald: { bar: 'bg-gradient-to-r from-emerald-600 via-teal-500 to-amber-500', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200', thead: 'bg-slate-900 text-emerald-300', total: 'text-emerald-800', headerWrap: 'border-b border-slate-200 pb-5 mb-5', headerSub: 'text-slate-500', wave: '', sheet: '' },
+  corporate: { bar: 'bg-gradient-to-r from-slate-900 via-blue-900 to-slate-800', badge: 'bg-blue-50 text-blue-800 ring-blue-200', thead: 'bg-blue-950 text-blue-100', total: 'text-blue-900', headerWrap: 'bg-slate-900 text-white -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-slate-300', wave: '', sheet: '' },
+  minimal: { bar: 'bg-zinc-900', badge: 'bg-zinc-100 text-zinc-800 ring-zinc-300', thead: 'bg-zinc-100 text-zinc-900 border-y border-zinc-900', total: 'text-zinc-900', headerWrap: 'border-b-2 border-zinc-900 pb-5 mb-5', headerSub: 'text-zinc-500', wave: '', sheet: '' },
+  royal_gold: { bar: 'bg-gradient-to-r from-stone-900 via-amber-600 to-yellow-400', badge: 'bg-amber-50 text-amber-800 ring-amber-300', thead: 'bg-stone-900 text-amber-300', total: 'text-amber-800', headerWrap: 'bg-stone-950 text-amber-50 -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-amber-200/75', wave: '', sheet: '' },
+  sunset_coral: { bar: 'bg-gradient-to-r from-rose-600 to-orange-400', badge: 'bg-rose-50 text-rose-700 ring-rose-200', thead: 'bg-rose-950 text-orange-200', total: 'text-rose-700', headerWrap: 'border-b-2 border-rose-500/40 pb-5 mb-5', headerSub: 'text-slate-500', wave: 'linear-gradient(135deg, transparent 45%, rgba(225,29,72,0.16), rgba(251,146,60,0.28))', sheet: '' },
+  ocean_teal: { bar: 'bg-gradient-to-r from-teal-900 to-cyan-500', badge: 'bg-cyan-50 text-cyan-800 ring-cyan-200', thead: 'bg-teal-950 text-cyan-200', total: 'text-teal-800', headerWrap: 'bg-teal-950 text-white -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-cyan-100/75', wave: 'linear-gradient(135deg, transparent 45%, rgba(15,118,110,0.14), rgba(6,182,212,0.26))', sheet: '' },
+  crimson_bold: { bar: 'bg-gradient-to-r from-red-950 to-rose-600', badge: 'bg-red-50 text-red-800 ring-red-200', thead: 'bg-red-950 text-red-100', total: 'text-red-800', headerWrap: 'border-b-4 border-red-900 pb-5 mb-5', headerSub: 'text-slate-500', wave: '', sheet: '' },
+  forest_botanical: { bar: 'bg-gradient-to-r from-green-900 to-lime-600', badge: 'bg-lime-50 text-lime-900 ring-lime-300', thead: 'bg-green-950 text-lime-200', total: 'text-green-900', headerWrap: 'bg-[#f4f7f2] border-b border-green-900/20 -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-green-900/70', wave: 'linear-gradient(135deg, transparent 45%, rgba(20,83,45,0.12), rgba(101,163,13,0.24))', sheet: '' },
+  indigo_saas: { bar: 'bg-gradient-to-r from-indigo-900 to-violet-500', badge: 'bg-indigo-50 text-indigo-700 ring-indigo-200', thead: 'bg-indigo-950 text-violet-200', total: 'text-indigo-800', headerWrap: 'bg-gradient-to-r from-indigo-950 to-violet-900 text-white -mx-8 -mt-8 px-8 py-6 mb-6', headerSub: 'text-indigo-200', wave: '', sheet: '' },
+  monochrome_pro: { bar: 'bg-black', badge: 'bg-neutral-100 text-black ring-black/20', thead: 'bg-black text-white', total: 'text-black', headerWrap: 'border-2 border-black p-4 mb-6', headerSub: 'text-neutral-600', wave: '', sheet: 'ring-2 ring-inset ring-black/80' },
 }
 
 const company = reactive({
@@ -168,26 +79,22 @@ const invoiceForm = reactive({
   items: [{ description: 'Social Media Management & Meta Ads', quantity: 1, unit_price: 200000 }],
 })
 
-const themeClasses = computed(
-  () => templateThemes[invoiceForm.template_style] || templateThemes.emerald
-)
+const themeClasses = computed(() => templateThemes[invoiceForm.template_style] || templateThemes.emerald)
+const activeTemplateMeta = computed(() => invoiceTemplates.find((t) => t.id === invoiceForm.template_style) || invoiceTemplates[0])
+const activeSignatureUrl = computed(() => previewInvoice.value?.signature_url || company.signature_url)
+const activeSignerName = computed(() => previewInvoice.value?.signer_name || 'Authorized Stamp & Sign')
 
-const activeTemplateMeta = computed(
-  () => invoiceTemplates.find((t) => t.id === invoiceForm.template_style) || invoiceTemplates[0]
-)
-
-const activeSignatureUrl = computed(
-  () => previewInvoice.value?.signature_url || company.signature_url
-)
-const activeSignerName = computed(
-  () => previewInvoice.value?.signer_name || 'Authorized Stamp & Sign'
-)
-
-const subtotal = computed(() =>
-  invoiceForm.items.reduce((sum, i) => sum + Number(i.quantity || 0) * Number(i.unit_price || 0), 0)
-)
+const subtotal = computed(() => invoiceForm.items.reduce((sum, i) => sum + Number(i.quantity || 0) * Number(i.unit_price || 0), 0))
 const taxAmount = computed(() => (subtotal.value * Number(invoiceForm.tax_rate || 0)) / 100)
 const grandTotal = computed(() => subtotal.value + taxAmount.value)
+
+function isInvoicePaid(inv) {
+  if (!inv) return false
+  if (billing.value?.is_pro_active || billing.value?.plan === 'PRO') return true
+  return inv.status === 'PAID' || Boolean(inv.is_paid) || Boolean(inv.paid_at)
+}
+
+const isPreviewUnlocked = computed(() => isInvoicePaid(previewInvoice.value))
 
 const mediaUrl = (path) => (!path ? '' : path.startsWith('http') ? path : `${API_BASE}${path}`)
 
@@ -200,10 +107,7 @@ async function submitAuth() {
   notify('', false)
   try {
     const endpoint = authMode.value === 'register' ? '/api/auth/register/' : '/api/auth/login/'
-    const payload =
-      authMode.value === 'register'
-        ? authForm
-        : { username: authForm.username, password: authForm.password }
+    const payload = authMode.value === 'register' ? authForm : { username: authForm.username, password: authForm.password }
     const res = await api.post(endpoint, payload)
     localStorage.setItem('access_token', res.data.access)
     localStorage.setItem('refresh_token', res.data.refresh)
@@ -231,13 +135,12 @@ async function loadDashboard() {
   company.logo_url = mediaUrl(compRes.data.logo)
   company.stamp_url = mediaUrl(compRes.data.stamp)
   company.signature_url = mediaUrl(compRes.data.signature)
-  if (compRes.data.default_template) {
-    invoiceForm.template_style = compRes.data.default_template
-  }
+  if (compRes.data.default_template) invoiceForm.template_style = compRes.data.default_template
   billing.value = billRes.data
   clients.value = cliRes.data
   invoices.value = invRes.data
   if (clients.value.length && !invoiceForm.client) invoiceForm.client = clients.value[0].id
+  if (!previewInvoice.value && invoices.value.length) previewInvoice.value = invoices.value[0]
 }
 
 function onFileChange(key, event) {
@@ -302,7 +205,7 @@ async function createInvoice() {
     previewInvoice.value = res.data
     const billRes = await api.get('/api/billing/status/')
     billing.value = billRes.data
-    notify(`Invoice ${res.data.invoice_number} imetengenezwa kwa mafanikio.`)
+    notify(`Invoice ${res.data.invoice_number} imehifadhiwa. Lipia ili kuiona na kudownload PDF.`)
   } catch (e) {
     notify(JSON.stringify(e.response?.data || 'Imeshindikana kutengeneza invoice.'), true)
   }
@@ -350,15 +253,36 @@ async function saveInvoiceSignature({ file, signerName }) {
   }
 }
 
+function openPaymentFor(inv, amount = 1000, currency = 'TZS') {
+  paymentModal.invoice = inv
+  paymentModal.amount = Number(amount || 1000)
+  paymentModal.currency = currency || 'TZS'
+  paymentModal.open = true
+}
+
 async function downloadPdf(inv) {
+  if (!inv?.id) {
+    notify('Hifadhi invoice kwanza kabla ya kudownload PDF.', true)
+    return
+  }
+
+  if (!isInvoicePaid(inv)) {
+    openPaymentFor(inv, 1000, inv.currency || 'TZS')
+    return
+  }
+
+  downloadingId.value = inv.id
   try {
-    const res = await api.get(`/api/invoices/${inv.id}/pdf/`, { responseType: 'blob' })
+    const res = await api.get(`/api/invoices/${inv.id}/pdf/?mode=download`, { responseType: 'blob' })
     const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
     const a = document.createElement('a')
     a.href = url
     a.download = `${inv.invoice_number}.pdf`
+    document.body.appendChild(a)
     a.click()
-    URL.revokeObjectURL(url)
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    notify(`PDF ya ${inv.invoice_number} imepakuliwa.`)
   } catch (e) {
     const statusCode = e.response?.status
     if (statusCode === 402 || statusCode === 403) {
@@ -368,13 +292,12 @@ async function downloadPdf(inv) {
       } catch {
         data = e.response?.data || {}
       }
-      paymentModal.invoice = inv
-      paymentModal.amount = Number(data.amount || 15000)
-      paymentModal.currency = data.currency || 'TZS'
-      paymentModal.open = true
+      openPaymentFor(inv, data.single_doc_amount || data.amount || 1000, data.currency || 'TZS')
       return
     }
-    notify('PDF ya server haipatikani kwenye Windows hii — tumia Print / Save PDF kwenye preview.', true)
+    notify('Imeshindikana kudownload PDF kwa sasa.', true)
+  } finally {
+    downloadingId.value = null
   }
 }
 
@@ -388,7 +311,7 @@ async function handlePaymentSubmit(payload) {
       invoice_id: payload.invoiceId,
     })
     paymentModal.open = false
-    notify('Ombi la malipo limetumwa kwenye simu yako. Thibitisha malipo kisha bonyeza Download PDF tena.')
+    notify('Ombi la AzamPay limetumwa kwenye simu yako. Thibitisha malipo kisha bonyeza Download PDF.')
   } catch (e) {
     notify(JSON.stringify(e.response?.data || 'Malipo hayajakamilika.'), true)
   } finally {
@@ -480,9 +403,7 @@ onMounted(() => {
           <div class="grid gap-3 sm:grid-cols-2">
             <input v-model="company.tin_number" placeholder="TIN Number" class="rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white" />
             <select v-model="company.default_template" class="rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white">
-              <option v-for="tpl in invoiceTemplates" :key="tpl.id" :value="tpl.id">
-                Default: {{ tpl.name }}
-              </option>
+              <option v-for="tpl in invoiceTemplates" :key="tpl.id" :value="tpl.id">Default: {{ tpl.name }}</option>
             </select>
           </div>
           <textarea v-model="company.address" placeholder="Anwani" rows="2" class="w-full rounded-xl border border-white/10 bg-[#071310] px-3.5 py-2.5 text-sm text-white"></textarea>
@@ -527,7 +448,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Invoice Builder + Template Gallery + Live A4 Preview -->
+      <!-- Invoice Builder + Template Gallery + Locked/Unlocked A4 Preview -->
       <div v-if="activeTab === 'invoice'" class="space-y-6">
         <div class="no-print">
           <TemplatePicker v-model="invoiceForm.template_style" :templates="invoiceTemplates" />
@@ -577,14 +498,43 @@ onMounted(() => {
 
             <div class="flex flex-wrap gap-2 pt-1">
               <button class="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-4 py-2.5 text-sm font-bold text-slate-950" @click="createInvoice">Hifadhi Invoice</button>
-              <button class="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-sm font-semibold text-amber-200" onclick="window.print()">Print / PDF</button>
+              <button
+                type="button"
+                class="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                :disabled="!previewInvoice || downloadingId === previewInvoice?.id"
+                @click="downloadPdf(previewInvoice)"
+              >
+                {{ downloadingId === previewInvoice?.id ? 'Inapakua...' : 'Download PDF' }}
+              </button>
             </div>
           </div>
 
-          <!-- A4 Paper Preview -->
-          <div class="relative overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl lg:col-span-7" :class="themeClasses.sheet">
+          <!-- A4 Paper Preview (Locked until paid) -->
+          <div class="relative min-h-[520px] overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl lg:col-span-7" :class="themeClasses.sheet">
             <div class="h-2.5 w-full" :class="themeClasses.bar"></div>
-            <div class="relative p-8">
+
+            <div v-if="!isPreviewUnlocked" class="flex h-[510px] flex-col items-center justify-center bg-slate-950/90 p-8 text-center text-white">
+              <span class="rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
+                INVOICE IMEFUNGWA MPAKA MALIPO
+              </span>
+              <h3 class="mt-4 text-2xl font-black">
+                {{ previewInvoice?.invoice_number || 'Preview Imefichwa' }}
+              </h3>
+              <p class="mt-2 max-w-md text-sm text-slate-300">
+                Hujaweza kuona wala kudownload invoice hii mpaka malipo ya AzamPay yathibitishwe.
+              </p>
+              <div class="mt-6 flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  class="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400"
+                  @click="downloadPdf(previewInvoice)"
+                >
+                  Download PDF (Lipia TZS 1,000)
+                </button>
+              </div>
+            </div>
+
+            <div v-else class="relative p-8">
               <div class="flex items-start justify-between" :class="themeClasses.headerWrap">
                 <div>
                   <img v-if="company.logo_url" :src="company.logo_url" class="mb-2 h-14 object-contain" />
@@ -680,22 +630,15 @@ onMounted(() => {
                 <td class="p-3 text-xs text-emerald-200/80">{{ inv.template_style || 'emerald' }}</td>
                 <td class="p-3">
                   <div class="flex items-center gap-2">
-                    <img
-                      v-if="inv.signature_url"
-                      :src="inv.signature_url"
-                      alt="Signature"
-                      class="h-8 w-16 rounded bg-white object-contain p-0.5"
-                    />
+                    <img v-if="inv.signature_url" :src="inv.signature_url" alt="Signature" class="h-8 w-16 rounded bg-white object-contain p-0.5" />
                     <span v-else class="text-xs text-slate-400">Bado</span>
-                    <span v-if="inv.signer_name" class="text-[11px] text-emerald-200/80">
-                      {{ inv.signer_name }}
-                    </span>
+                    <span v-if="inv.signer_name" class="text-[11px] text-emerald-200/80">{{ inv.signer_name }}</span>
                   </div>
                 </td>
                 <td class="p-3 font-bold text-amber-300">{{ inv.currency }} {{ inv.total }}</td>
                 <td class="p-3">
-                  <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="inv.status === 'PAID' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'">
-                    {{ inv.status }}
+                  <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="isInvoicePaid(inv) ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'">
+                    {{ isInvoicePaid(inv) ? 'PAID' : inv.status }}
                   </span>
                 </td>
                 <td class="p-3">
@@ -705,7 +648,7 @@ onMounted(() => {
                       class="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
                       @click="loadInvoiceToPreview(inv)"
                     >
-                      Hakiki
+                      {{ isInvoicePaid(inv) ? 'Hakiki' : 'Imefungwa' }}
                     </button>
                     <button
                       type="button"
@@ -717,9 +660,10 @@ onMounted(() => {
                     <button
                       type="button"
                       class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950"
+                      :disabled="downloadingId === inv.id"
                       @click="downloadPdf(inv)"
                     >
-                      Download PDF
+                      {{ downloadingId === inv.id ? 'Inapakua...' : 'Download PDF' }}
                     </button>
                   </div>
                 </td>
@@ -730,7 +674,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Mobile Full-Screen Signing Modal -->
     <MobileSignModal
       :open="!!signingInvoice"
       :invoice-number="signingInvoice?.invoice_number || ''"
@@ -741,7 +684,6 @@ onMounted(() => {
       @save="saveInvoiceSignature"
     />
 
-    <!-- Payment Modal (Triggered on PDF Download when unpaid/not Pro) -->
     <PaymentModal
       :open="paymentModal.open"
       :invoice="paymentModal.invoice"
