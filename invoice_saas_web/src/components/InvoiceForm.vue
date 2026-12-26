@@ -1,6 +1,6 @@
 <script setup>
 import { reactive, watch, computed, onMounted, ref } from 'vue'
-import { Plus, Trash2, Save, X, User, Building2, Calendar, FileText, Settings } from 'lucide-vue-next'
+import { Plus, Trash2, Save, X, User, Building2, Calendar, FileText, Settings, Upload } from 'lucide-vue-next'
 import { invoiceService } from '../services/invoiceService'
 
 const props = defineProps({
@@ -14,10 +14,19 @@ const company = ref(null)
 const clients = ref([])
 const showCompanyForm = ref(false)
 const showNewClient = ref(false)
+
+// Company form — text fields tu (files ni tofauti)
 const companyForm = reactive({
   company_name: '', address: '', phone: '', email: '',
   tin_number: '', payment_details: '', default_template: props.template,
 })
+// Files (File objects, sio string)
+const companyFiles = reactive({
+  logo: null,
+  stamp: null,
+  signature: null,
+})
+
 const newClient = reactive({ name: '', phone: '', email: '', address: '' })
 
 const form = reactive({
@@ -37,7 +46,16 @@ const form = reactive({
 onMounted(async () => {
   try {
     company.value = await invoiceService.getCompany()
-    Object.assign(companyForm, company.value)
+    // ⚠️ Weka text fields TU (files ni URL strings — usiweke kwenye companyForm)
+    Object.assign(companyForm, {
+      company_name: company.value.company_name || '',
+      address: company.value.address || '',
+      phone: company.value.phone || '',
+      email: company.value.email || '',
+      tin_number: company.value.tin_number || '',
+      payment_details: company.value.payment_details || '',
+      default_template: company.value.default_template || props.template,
+    })
     if (!company.value?.company_name) showCompanyForm.value = true
   } catch (e) {
     console.warn('Company haipo bado:', e)
@@ -82,15 +100,35 @@ const taxAmount = computed(() => subtotal.value * (Number(form.tax_rate) || 0) /
 const total = computed(() => subtotal.value + taxAmount.value)
 const fmt = (n) => new Intl.NumberFormat('en-TZ').format(Math.round(n || 0))
 
+function onFileChange(e, key) {
+  companyFiles[key] = e.target.files?.[0] || null
+}
+
 async function saveCompany() {
   try {
-    const c = await invoiceService.updateCompany({ ...companyForm, default_template: form.template_style })
+    const payload = {
+      ...companyForm,
+      default_template: form.template_style,
+    }
+    // Ongeza files TU kama ni File object
+    if (companyFiles.logo instanceof File) payload.logo = companyFiles.logo
+    if (companyFiles.stamp instanceof File) payload.stamp = companyFiles.stamp
+    if (companyFiles.signature instanceof File) payload.signature = companyFiles.signature
+
+    const c = await invoiceService.updateCompany(payload)
     company.value = c
     showCompanyForm.value = false
+    // Reset files
+    companyFiles.logo = null
+    companyFiles.stamp = null
+    companyFiles.signature = null
   } catch (e) {
     const data = e.response?.data
     let msg = 'Imeshindwa kuhifadhi kampuni'
-    if (data?.detail) msg = data.detail
+    if (data?.logo) msg = data.logo[0]
+    else if (data?.stamp) msg = data.stamp[0]
+    else if (data?.signature) msg = data.signature[0]
+    else if (data?.detail) msg = data.detail
     else if (typeof data === 'object') msg = JSON.stringify(data)
     alert(msg)
   }
@@ -157,6 +195,35 @@ function submit() {
         <input v-model="companyForm.email" class="input-field" placeholder="Email" />
         <input v-model="companyForm.tin_number" class="input-field" placeholder="TIN Number" />
         <textarea v-model="companyForm.payment_details" rows="2" class="input-field resize-none" placeholder="Maelezo ya malipo (benki, M-Pesa...)"></textarea>
+
+        <!-- FILE INPUTS: Logo / Stamp / Signature -->
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <div>
+            <label class="text-[10px] font-semibold text-slate-600 block mb-1">Logo</label>
+            <label class="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer text-[10px] font-semibold text-slate-600">
+              <Upload class="w-3 h-3" />
+              <span class="truncate">{{ companyFiles.logo?.name || 'Chagua' }}</span>
+              <input type="file" accept="image/*" class="hidden" @change="(e) => onFileChange(e, 'logo')" />
+            </label>
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-600 block mb-1">Stamp</label>
+            <label class="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer text-[10px] font-semibold text-slate-600">
+              <Upload class="w-3 h-3" />
+              <span class="truncate">{{ companyFiles.stamp?.name || 'Chagua' }}</span>
+              <input type="file" accept="image/*" class="hidden" @change="(e) => onFileChange(e, 'stamp')" />
+            </label>
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-600 block mb-1">Saini</label>
+            <label class="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer text-[10px] font-semibold text-slate-600">
+              <Upload class="w-3 h-3" />
+              <span class="truncate">{{ companyFiles.signature?.name || 'Chagua' }}</span>
+              <input type="file" accept="image/*" class="hidden" @change="(e) => onFileChange(e, 'signature')" />
+            </label>
+          </div>
+        </div>
+
         <button type="button" @click="saveCompany" class="btn-primary text-xs py-2 w-full justify-center">
           <Save class="w-3 h-3" /> Hifadhi Kampuni
         </button>

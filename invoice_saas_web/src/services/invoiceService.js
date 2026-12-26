@@ -6,8 +6,32 @@ export const invoiceService = {
     const res = await api.get('/api/invoices/company/')
     return res.data
   },
+
+  /**
+   * Update company profile — inatumia FormData (multipart)
+   * Kwa sababu logo/stamp/signature ni ImageField (zinahitaji File object)
+   */
   async updateCompany(payload) {
-    const res = await api.put('/api/invoices/company/', payload)
+    const fd = new FormData()
+
+    // Ongeza fields zote za text (isipokuwa files)
+    const fileFields = ['logo', 'stamp', 'signature']
+    Object.keys(payload).forEach((key) => {
+      if (fileFields.includes(key)) return
+      const val = payload[key]
+      if (val !== null && val !== undefined && val !== '') {
+        fd.append(key, val)
+      }
+    })
+
+    // Ongeza files TU kama ni File object
+    if (payload.logo instanceof File) fd.append('logo', payload.logo)
+    if (payload.stamp instanceof File) fd.append('stamp', payload.stamp)
+    if (payload.signature instanceof File) fd.append('signature', payload.signature)
+
+    const res = await api.put('/api/invoices/company/', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
     return res.data
   },
 
