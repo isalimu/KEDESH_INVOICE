@@ -18,36 +18,19 @@ import {
 const { invoices, loading, error, load, save, remove, totalCount, totalPaid, totalPending } = useInvoices()
 
 // ============ VIEWS ============
-// 'landing' | 'gallery' | 'form' | 'history' | 'success'
 const activeTab = ref('landing')
 const editingInvoice = ref(null)
-const selectedTemplate = ref('ledger')
+const selectedTemplate = ref('emerald')
 const currentInvoice = ref(null)
 const showPayment = ref(false)
 const showSignature = ref(false)
 const showMobileSign = ref(false)
 const showTemplatePicker = ref(false)
-const paying = ref(false)              // 🆕 kwa PaymentModal :submitting
+const paying = ref(false)
 const toast = ref(null)
+const paymentRequired = ref(null)   // 402 details kutoka backend
 
 const isAuthed = computed(() => !!localStorage.getItem('access_token'))
-
-const companyInfo = {
-  name: 'L WAGAKA BUSINESS CONSULTANT',
-  address: 'Tabata Kinyerezi, Ilala\nDar Es Salaam',
-  email: 'support@lwagakaconsultant.com',
-  phone: '+255792196173',
-  bank: {
-    accountName: 'Lwagaka Business Consultant',
-    accountNumber: '015C000UN7L00',
-    bankName: 'CRDB',
-  },
-  stampUrl: '/stamp.png',
-  signUrl: '/sign.png',
-  terms: 'This proforma invoice is valid for 7 days',
-  footerNote: 'NB: This invoice shall be valid only when duly signed and stamped by the LBC.',
-  thanks: 'Thank for your business with us!',
-}
 
 onMounted(() => {
   if (isAuthed.value) {
@@ -62,51 +45,88 @@ function notify(msg, type = 'success') {
 }
 
 // ============ FLOW ============
-function startFlow() {
-  activeTab.value = 'gallery'
-}
+function startFlow() { activeTab.value = 'gallery' }
 
 function onTemplateSelected(tplId) {
   selectedTemplate.value = tplId
   activeTab.value = 'form'
 }
 
-// Form → Payment (kama ni mpya), au hifadhi moja kwa moja (kama editing)
+// Form → hifadhi kwanza, kisha jaribu PDF
 async function onFormSubmit(invoice) {
   if (invoice.id) {
     try {
       const saved = await save(invoice)
       editingInvoice.value = null
-      notify(`Invoice ${saved.number || ''} imehifadhiwa!`)
+      notify(`Invoice ${saved.invoice_number || ''} imehifadhiwa!`)
       activeTab.value = 'history'
       return
     } catch (e) {
-      notify('Imeshindwa kuhifadhi', 'error')
+      notify('Imeshindwa kuhifadhi: ' + (error.value?.toString() || 'jaribu tena'), 'error')
       return
     }
   }
-  currentInvoice.value = invoice
-  showPayment.value = true
+
+  // Mpya → hifadhi kwanza
+  try {
+    const saved = await save(invoice)
+    currentInvoice.value = saved
+    // Jaribu kupakua PDF → kama 402, onyesha payment
+    await tryDownloadPdf(saved)
+  } catch (e) {
+    notify('Imeshindwa kuhifadhi invoice', 'error')
+  }
 }
 
-// Payment success → hifadhi invoice + nenda success
+// Jaribu kupakua PDF (402 → payment modal)
+async function tryDownloadPdf(inv) {
+  try {
+    const res = await invoiceService.downloadPdf(inv.id)
+
+    if (res.blob) {
+      // Tayari ameshalipa — pakua moja kwa moja
+      triggerDownload(res.blob, inv.invoice_number)
+      activeTab.value = 'success'
+      notify('PDF imepakuliwa!')
+    } else if (res.paymentRequired) {
+      // 402 → onyesha malipo
+      paymentRequired.value = res.details
+      showPayment.value = true
+    }
+  } catch (e) {
+    // 402 inaweza kuwa error response — angalia
+    if (e.response?.status === 402) {
+      paymentRequired.value = e.response.data
+      showPayment.value = true
+    } else {
+      notify('Imeshindwa kupakua PDF', 'error')
+    }
+  }
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${filename || 'invoice'}.pdf`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+// Payment success → jaribu PDF tena
 async function onPaymentSuccess(payload) {
   paying.value = true
   try {
-    const saved = await save({
-      ...currentInvoice.value,
-      status: 'paid',
-      payment: payload,
-    })
-    currentInvoice.value = saved
-    showPayment.value = false
-    activeTab.value = 'success'
-    notify('Malipo yamefanikiwa! Invoice yako tayari.')
-  } catch (e) {
-    currentInvoice.value = { ...currentInvoice.value, status: 'paid', payment: payload }
+    if (currentInvoice.value?.id) {
+      await tryDownloadPdf(currentInvoice.value)
+    }
     showPayment.value = false
     activeTab.value = 'success'
     notify('Malipo yamefanikiwa!')
+  } catch (e) {
+    notify('Imeshindwa kupakua PDF', 'error')
   } finally {
     paying.value = false
   }
@@ -125,7 +145,7 @@ function goToHistory() {
 }
 function editInvoice(inv) {
   editingInvoice.value = inv
-  selectedTemplate.value = inv.template || 'ledger'
+  selectedTemplate.value = inv.template_style || 'emerald'
   activeTab.value = 'form'
 }
 function newInvoice() {
@@ -160,9 +180,8 @@ function openMobileSign(inv) {
 async function onSignatureSaved(signature) {
   try {
     if (currentInvoice.value?.id) {
-      await invoiceService.saveSignature(currentInvoice.value.id, signature)
+      await invoiceService.uploadSignature(currentInvoice.value.id, signature.file, signature.signerName)
     }
-    if (currentInvoice.value) currentInvoice.value.signature = signature
     showSignature.value = false
     showMobileSign.value = false
     notify('Saini imehifadhiwa')
@@ -183,20 +202,22 @@ const paymentInvoice = computed(() => {
   if (!inv) return null
   return {
     ...inv,
-    invoice_number: inv.number || inv.invoice_number,
-    client_name: inv.to?.name || inv.client_name,
+    invoice_number: inv.invoice_number || inv.number,
+    client_name: inv.client_detail?.name || inv.client_name || inv.to?.name,
+    amount: paymentRequired.value?.single_doc_amount || 1000,
   }
 })
 
 const demoInvoice = computed(() => ({
   id: null,
-  number: 'LBC/INV/TRA-RT/2607-023',
-  date: '2026-07-21',
-  dueDate: '2026-07-28',
-  status: 'draft',
-  currency: 'TSh',
-  to: { name: 'KEDESH LIMITED', address: 'DODOMA', phone: '+255 752 128 096', email: '' },
-  items: [{ description: 'TRA monthly return (June, July)', qty: 2, price: 60000, tax: 0 }],
+  invoice_number: 'INV-2026-0001',
+  issue_date: '2026-07-21',
+  due_date: '2026-07-28',
+  status: 'UNPAID',
+  currency: 'TZS',
+  tax_rate: 0,
+  client_detail: { name: 'KEDESH LIMITED', address: 'DODOMA', phone: '+255 752 128 096' },
+  items: [{ description: 'TRA monthly return (June, July)', quantity: 2, unit_price: 60000 }],
   notes: '',
 }))
 </script>
@@ -222,7 +243,7 @@ const demoInvoice = computed(() => ({
       @back="activeTab = 'landing'"
     />
 
-    <!-- FORM (Hatua 2) — BILA PREVIEW -->
+    <!-- FORM (Hatua 2) -->
     <div v-else-if="activeTab === 'form'" class="min-h-screen bg-gradient-to-b from-white via-brand-50/30 to-slate-50">
       <header class="bg-white/80 backdrop-blur-lg border-b border-slate-200 sticky top-0 z-40">
         <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
@@ -272,6 +293,7 @@ const demoInvoice = computed(() => ({
 
           <InvoiceForm
             :invoice="editingInvoice"
+            :template="selectedTemplate"
             :loading="loading"
             @save="onFormSubmit"
             @cancel="activeTab = 'gallery'"
@@ -280,10 +302,10 @@ const demoInvoice = computed(() => ({
           <div class="mt-6 p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
             <Lock class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
             <div class="text-sm">
-              <p class="font-bold text-amber-800">Invoice itazalishwa baada ya malipo</p>
+              <p class="font-bold text-amber-800">PDF inahitaji malipo</p>
               <p class="text-amber-700 text-xs mt-0.5">
-                Ukibonyeza "Endelea kwenye Malipo", utapelekwa kwenye ukurasa wa malipo.
-                Ukilipa, invoice yako itazalishwa na utaweza kuipakua PDF.
+                Invoice itahifadhiwa kwanza. Ili kupakua PDF, utahitaji kulipa
+                <strong>TZS 1,000</strong> kwa invoice hii au <strong>TZS 10,000</strong> kwa mwezi mzima.
               </p>
             </div>
           </div>
@@ -331,7 +353,7 @@ const demoInvoice = computed(() => ({
             Malipo Yamefanikiwa! 🎉
           </h1>
           <p class="text-slate-600 text-lg">
-            Invoice yako imezalishwa. Unaweza kuipakua PDF sasa.
+            Invoice yako imezalishwa. PDF imepakuliwa.
           </p>
         </div>
 
@@ -339,7 +361,6 @@ const demoInvoice = computed(() => ({
           <InvoicePreview
             :invoice="currentInvoice || demoInvoice"
             :template="selectedTemplate"
-            :company="companyInfo"
             @pay="() => {}"
             @sign="openSignature"
             @mobile-sign="openMobileSign"
@@ -361,7 +382,7 @@ const demoInvoice = computed(() => ({
     <PaymentModal
       :open="showPayment"
       :invoice="paymentInvoice"
-      :default-amount="15000"
+      :default-amount="paymentRequired?.single_doc_amount || 1000"
       currency="TZS"
       :submitting="paying"
       @close="onPaymentCancel"

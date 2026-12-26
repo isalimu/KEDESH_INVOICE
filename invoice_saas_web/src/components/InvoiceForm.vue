@@ -1,159 +1,215 @@
 <script setup>
-import { reactive, watch, computed } from 'vue'
-import { Plus, Trash2, Save, X, User, Building2, Calendar, FileText, Lock } from 'lucide-vue-next'
+import { reactive, watch, computed, onMounted, ref } from 'vue'
+import { Plus, Trash2, Save, X, User, Building2, Calendar, FileText, Settings } from 'lucide-vue-next'
+import { invoiceService } from '../services/invoiceService'
 
 const props = defineProps({
   invoice: { type: Object, default: null },
+  template: { type: String, default: 'emerald' },
   loading: { type: Boolean, default: false },
 })
 const emit = defineEmits(['save', 'cancel'])
 
+const company = ref(null)          // CompanyProfile (moja)
+const clients = ref([])
+const showCompanyForm = ref(false)
+const showNewClient = ref(false)
+const companyForm = reactive({
+  company_name: '', address: '', phone: '', email: '',
+  tin_number: '', payment_details: '', default_template: props.template,
+})
+const newClient = reactive({ name: '', phone: '', email: '', address: '' })
+
 const form = reactive({
   id: null,
-  number: '',
-  date: new Date().toISOString().slice(0, 10),
-  dueDate: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
-  status: 'draft',
-  currency: 'TSh',
-  from: { name: '', email: '', phone: '', address: '' },
-  to: { name: '', email: '', phone: '', address: '' },
-  items: [{ description: '', qty: 1, price: 0, tax: 0 }],
+  client: null,
+  invoice_number: '',
+  issue_date: new Date().toISOString().slice(0, 10),
+  due_date: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
+  currency: 'TZS',
+  tax_rate: 0,
+  template_style: props.template || 'emerald',
   notes: '',
+  status: 'UNPAID',
+  items: [{ description: '', quantity: 1, unit_price: 0 }],
 })
 
-function resetForm() {
-  Object.assign(form, {
-    id: null,
-    number: `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9999)).padStart(4, '0')}`,
-    date: new Date().toISOString().slice(0, 10),
-    dueDate: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
-    status: 'draft',
-    currency: 'TSh',
-    from: { name: '', email: '', phone: '', address: '' },
-    to: { name: '', email: '', phone: '', address: '' },
-    items: [{ description: '', qty: 1, price: 0, tax: 0 }],
-    notes: '',
-  })
-}
+onMounted(async () => {
+  try {
+    company.value = await invoiceService.getCompany()
+    Object.assign(companyForm, company.value)
+    if (!company.value?.company_name) showCompanyForm.value = true
+  } catch (e) {
+    console.warn('Company haipo bado:', e)
+    showCompanyForm.value = true
+  }
+  try {
+    clients.value = await invoiceService.listClients()
+  } catch (e) { console.warn(e) }
+})
 
-watch(
-  () => props.invoice,
-  (v) => {
-    if (v) {
-      Object.assign(form, {
-        id: v.id ?? null,
-        number: v.number ?? '',
-        date: v.date ?? new Date().toISOString().slice(0, 10),
-        dueDate: v.dueDate ?? v.due_date ?? new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
-        status: v.status ?? 'draft',
-        currency: v.currency ?? 'TSh',
-        from: { name: '', email: '', phone: '', address: '', ...(v.from || {}) },
-        to: { name: '', email: '', phone: '', address: '', ...(v.to || {}) },
-        items: Array.isArray(v.items) && v.items.length
-          ? v.items.map(it => ({
-              description: it.description ?? '',
-              qty: Number(it.qty ?? 1),
-              price: Number(it.price ?? 0),
-              tax: Number(it.tax ?? 0),
-            }))
-          : [{ description: '', qty: 1, price: 0, tax: 0 }],
-        notes: v.notes ?? '',
-      })
-    } else {
-      resetForm()
-    }
-  },
-  { immediate: true }
-)
+watch(() => props.invoice, (v) => {
+  if (v) {
+    Object.assign(form, {
+      id: v.id,
+      client: v.client,
+      invoice_number: v.invoice_number || '',
+      issue_date: v.issue_date || new Date().toISOString().slice(0, 10),
+      due_date: v.due_date || new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
+      currency: v.currency || 'TZS',
+      tax_rate: v.tax_rate || 0,
+      template_style: v.template_style || props.template,
+      notes: v.notes || '',
+      status: v.status || 'UNPAID',
+      items: (v.items || []).map(it => ({
+        description: it.description,
+        quantity: Number(it.quantity),
+        unit_price: Number(it.unit_price),
+      })),
+    })
+  }
+}, { immediate: true })
 
-function addItem() {
-  form.items.push({ description: '', qty: 1, price: 0, tax: 0 })
-}
-function removeItem(i) {
-  if (form.items.length > 1) form.items.splice(i, 1)
-}
+watch(() => props.template, (t) => { form.template_style = t })
+
+function addItem() { form.items.push({ description: '', quantity: 1, unit_price: 0 }) }
+function removeItem(i) { if (form.items.length > 1) form.items.splice(i, 1) }
 
 const subtotal = computed(() =>
-  form.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0)
+  form.items.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.unit_price) || 0), 0)
 )
-const taxTotal = computed(() =>
-  form.items.reduce((s, it) => {
-    const sub = (Number(it.qty) || 0) * (Number(it.price) || 0)
-    return s + sub * ((Number(it.tax) || 0) / 100)
-  }, 0)
-)
-const grandTotal = computed(() => subtotal.value + taxTotal.value)
+const taxAmount = computed(() => subtotal.value * (Number(form.tax_rate) || 0) / 100)
+const total = computed(() => subtotal.value + taxAmount.value)
+const fmt = (n) => new Intl.NumberFormat('en-TZ').format(Math.round(n || 0))
 
-function fmt(n) {
-  return new Intl.NumberFormat('en-TZ').format(Math.round(n || 0))
+async function saveCompany() {
+  try {
+    const c = await invoiceService.updateCompany({ ...companyForm, default_template: form.template_style })
+    company.value = c
+    showCompanyForm.value = false
+  } catch (e) {
+    alert('Imeshindwa kuhifadhi kampuni: ' + JSON.stringify(e.response?.data || e.message))
+  }
+}
+
+async function createClient() {
+  try {
+    const c = await invoiceService.createClient({ ...newClient })
+    clients.value.push(c)
+    form.client = c.id
+    showNewClient.value = false
+    Object.assign(newClient, { name: '', phone: '', email: '', address: '' })
+  } catch (e) {
+    alert('Imeshindwa kutengeneza mteja: ' + JSON.stringify(e.response?.data || e.message))
+  }
 }
 
 function submit() {
-  if (!form.number) form.number = `INV-${Date.now()}`
+  if (!company.value?.company_name) { alert('Weka taarifa za kampuni kwanza'); showCompanyForm.value = true; return }
+  if (!form.client) { alert('Chagua au tengeneza mteja'); return }
   emit('save', {
     ...JSON.parse(JSON.stringify(form)),
-    subtotal: subtotal.value,
-    taxTotal: taxTotal.value,
-    total: grandTotal.value,
+    items: form.items.map(it => ({
+      description: it.description,
+      quantity: Number(it.quantity) || 0,
+      unit_price: Number(it.unit_price) || 0,
+    })),
   })
 }
 </script>
 
 <template>
   <form @submit.prevent="submit" class="space-y-6">
+    <!-- COMPANY (moja kwa user) -->
+    <div class="p-4 rounded-xl bg-brand-50/50 border border-brand-100">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-brand-700 flex items-center gap-2">
+          <Building2 class="w-4 h-4" /> Kampuni (Company Profile)
+        </h3>
+        <button type="button" @click="showCompanyForm = !showCompanyForm"
+          class="text-xs text-brand-600 hover:text-brand-700 font-semibold flex items-center gap-1">
+          <Settings class="w-3 h-3" /> {{ showCompanyForm ? 'Funga' : 'Hariri' }}
+        </button>
+      </div>
+
+      <div v-if="!showCompanyForm && company?.company_name" class="text-sm space-y-0.5">
+        <p class="font-bold text-slate-800">{{ company.company_name }}</p>
+        <p class="text-slate-600 text-xs">{{ company.address }}</p>
+        <p class="text-slate-600 text-xs">{{ company.phone }} • {{ company.email }}</p>
+        <p v-if="company.tin_number" class="text-slate-600 text-xs">TIN: {{ company.tin_number }}</p>
+      </div>
+
+      <div v-if="showCompanyForm" class="mt-2 space-y-2 p-3 bg-white rounded-lg border border-brand-100">
+        <input v-model="companyForm.company_name" class="input-field" placeholder="Jina la Kampuni" />
+        <input v-model="companyForm.address" class="input-field" placeholder="Anuani" />
+        <input v-model="companyForm.phone" class="input-field" placeholder="Simu" />
+        <input v-model="companyForm.email" class="input-field" placeholder="Email" />
+        <input v-model="companyForm.tin_number" class="input-field" placeholder="TIN Number" />
+        <textarea v-model="companyForm.payment_details" rows="2" class="input-field resize-none" placeholder="Maelezo ya malipo (benki, M-Pesa...)"></textarea>
+        <button type="button" @click="saveCompany" class="btn-primary text-xs py-2 w-full justify-center">
+          <Save class="w-3 h-3" /> Hifadhi Kampuni
+        </button>
+      </div>
+    </div>
+
+    <!-- CLIENT -->
+    <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+          <User class="w-4 h-4" /> Mteja (To)
+        </h3>
+        <button type="button" @click="showNewClient = !showNewClient"
+          class="text-xs text-slate-600 hover:text-slate-700 font-semibold flex items-center gap-1">
+          <Plus class="w-3 h-3" /> {{ showNewClient ? 'Funga' : 'Mpya' }}
+        </button>
+      </div>
+
+      <select v-model="form.client" class="input-field mb-2">
+        <option :value="null">— Chagua mteja —</option>
+        <option v-for="c in clients" :key="c.id" :value="c.id">{{ c.name }}</option>
+      </select>
+
+      <div v-if="showNewClient" class="mt-2 space-y-2 p-3 bg-white rounded-lg border border-slate-100">
+        <input v-model="newClient.name" class="input-field" placeholder="Jina la Mteja" />
+        <input v-model="newClient.phone" class="input-field" placeholder="Simu" />
+        <input v-model="newClient.email" class="input-field" placeholder="Email" />
+        <textarea v-model="newClient.address" rows="2" class="input-field resize-none" placeholder="Anuani"></textarea>
+        <button type="button" @click="createClient" class="btn-primary text-xs py-2 w-full justify-center">
+          <Save class="w-3 h-3" /> Hifadhi Mteja
+        </button>
+      </div>
+    </div>
+
     <!-- Invoice Meta -->
     <div class="grid grid-cols-2 gap-4">
       <div>
-        <label class="text-xs font-semibold text-slate-600 mb-1.5 block">Namba ya Invoice</label>
-        <input v-model="form.number" class="input-field" placeholder="INV-2024-001" />
+        <label class="text-xs font-semibold text-slate-600 mb-1.5 block">Invoice Number</label>
+        <input v-model="form.invoice_number" class="input-field" placeholder="Auto" disabled />
+        <p class="text-[10px] text-slate-400 mt-1">Inajazwa na mfumo</p>
       </div>
       <div>
         <label class="text-xs font-semibold text-slate-600 mb-1.5 block">Sarafu</label>
         <select v-model="form.currency" class="input-field">
-          <option value="TSh">TSh - Tanzania</option>
-          <option value="USD">USD - Dollar</option>
-          <option value="EUR">EUR - Euro</option>
-          <option value="KES">KES - Kenya</option>
+          <option value="TZS">TZS</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
         </select>
       </div>
       <div>
         <label class="text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
-          <Calendar class="w-3 h-3" /> Tarehe
+          <Calendar class="w-3 h-3" /> Tarehe ya Kutoa
         </label>
-        <input v-model="form.date" type="date" class="input-field" />
+        <input v-model="form.issue_date" type="date" class="input-field" />
       </div>
       <div>
         <label class="text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
           <Calendar class="w-3 h-3" /> Tarehe ya Malipo
         </label>
-        <input v-model="form.dueDate" type="date" class="input-field" />
+        <input v-model="form.due_date" type="date" class="input-field" />
       </div>
-    </div>
-
-    <!-- From / To -->
-    <div class="grid md:grid-cols-2 gap-4">
-      <div class="p-4 rounded-xl bg-brand-50/50 border border-brand-100">
-        <h3 class="text-sm font-bold text-brand-700 mb-3 flex items-center gap-2">
-          <Building2 class="w-4 h-4" /> Kutoka (Kampuni)
-        </h3>
-        <div class="space-y-3">
-          <input v-model="form.from.name" class="input-field" placeholder="Jina la Kampuni" />
-          <input v-model="form.from.email" class="input-field" placeholder="Email" />
-          <input v-model="form.from.phone" class="input-field" placeholder="Simu" />
-          <textarea v-model="form.from.address" rows="2" class="input-field resize-none" placeholder="Anuani"></textarea>
-        </div>
-      </div>
-
-      <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
-        <h3 class="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
-          <User class="w-4 h-4" /> Kwa (Mteja)
-        </h3>
-        <div class="space-y-3">
-          <input v-model="form.to.name" class="input-field" placeholder="Jina la Mteja" />
-          <input v-model="form.to.email" class="input-field" placeholder="Email" />
-          <input v-model="form.to.phone" class="input-field" placeholder="Simu" />
-          <textarea v-model="form.to.address" rows="2" class="input-field resize-none" placeholder="Anuani"></textarea>
-        </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-600 mb-1.5 block">Kodi (%)</label>
+        <input v-model.number="form.tax_rate" type="number" min="0" max="100" step="0.5" class="input-field" placeholder="0" />
       </div>
     </div>
 
@@ -163,25 +219,18 @@ function submit() {
         <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
           <FileText class="w-4 h-4" /> Bidhaa / Huduma
         </h3>
-        <button type="button" @click="addItem"
-          class="text-sm text-brand-600 hover:text-brand-700 font-semibold flex items-center gap-1">
+        <button type="button" @click="addItem" class="text-sm text-brand-600 hover:text-brand-700 font-semibold flex items-center gap-1">
           <Plus class="w-4 h-4" /> Ongeza
         </button>
       </div>
-
       <div class="space-y-2">
         <div v-for="(item, i) in form.items" :key="i"
           class="grid grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100">
-          <input v-model="item.description" class="input-field col-span-12 md:col-span-5"
-            placeholder="Maelezo ya bidhaa/huduma" />
-          <input v-model.number="item.qty" type="number" min="1" class="input-field col-span-4 md:col-span-2"
-            placeholder="Idadi" />
-          <input v-model.number="item.price" type="number" min="0" step="1000"
-            class="input-field col-span-4 md:col-span-2" placeholder="Bei" />
-          <input v-model.number="item.tax" type="number" min="0" max="100"
-            class="input-field col-span-4 md:col-span-2" placeholder="Kodi %" />
+          <input v-model="item.description" class="input-field col-span-12 md:col-span-6" placeholder="Maelezo" />
+          <input v-model.number="item.quantity" type="number" min="1" class="input-field col-span-4 md:col-span-2" placeholder="Idadi" />
+          <input v-model.number="item.unit_price" type="number" min="0" step="1000" class="input-field col-span-4 md:col-span-3" placeholder="Bei" />
           <button type="button" @click="removeItem(i)"
-            class="col-span-12 md:col-span-1 flex items-center justify-center rounded-xl bg-red-50 text-red-600 hover:bg-red-100 transition">
+            class="col-span-4 md:col-span-1 flex items-center justify-center rounded-xl bg-red-50 text-red-600 hover:bg-red-100 transition">
             <Trash2 class="w-4 h-4" />
           </button>
         </div>
@@ -191,8 +240,7 @@ function submit() {
     <!-- Notes -->
     <div>
       <label class="text-xs font-semibold text-slate-600 mb-1.5 block">Maelezo ya Ziada</label>
-      <textarea v-model="form.notes" rows="2" class="input-field resize-none"
-        placeholder="Masharti ya malipo, maelezo..."></textarea>
+      <textarea v-model="form.notes" rows="2" class="input-field resize-none" placeholder="Masharti, maelezo..."></textarea>
     </div>
 
     <!-- Totals -->
@@ -202,25 +250,13 @@ function submit() {
         <span class="font-semibold text-slate-800">{{ form.currency }} {{ fmt(subtotal) }}</span>
       </div>
       <div class="flex justify-between text-sm">
-        <span class="text-slate-600">Kodi (VAT)</span>
-        <span class="font-semibold text-slate-800">{{ form.currency }} {{ fmt(taxTotal) }}</span>
+        <span class="text-slate-600">Kodi ({{ form.tax_rate }}%)</span>
+        <span class="font-semibold text-slate-800">{{ form.currency }} {{ fmt(taxAmount) }}</span>
       </div>
       <div class="h-px bg-brand-200 my-2"></div>
       <div class="flex justify-between">
         <span class="font-bold text-slate-800">JUMLA KUU</span>
-        <span class="font-extrabold text-lg text-brand-600">{{ form.currency }} {{ fmt(grandTotal) }}</span>
-      </div>
-    </div>
-
-    <!-- Paywall hint -->
-    <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
-      <Lock class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-      <div class="text-sm">
-        <p class="font-bold text-amber-800">Invoice itazalishwa baada ya malipo</p>
-        <p class="text-amber-700 text-xs mt-0.5">
-          Ukibonyeza "Endelea kwenye Malipo", utapelekwa kwenye ukurasa wa malipo.
-          Ukilipa, invoice yako itazalishwa na utaweza kuipakua PDF.
-        </p>
+        <span class="font-extrabold text-lg text-brand-600">{{ form.currency }} {{ fmt(total) }}</span>
       </div>
     </div>
 
