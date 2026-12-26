@@ -18,6 +18,7 @@ import {
 const { invoices, loading, error, load, save, remove, totalCount, totalPaid, totalPending } = useInvoices()
 
 // ============ VIEWS ============
+// 'landing' | 'gallery' | 'form' | 'history' | 'success'
 const activeTab = ref('landing')
 const editingInvoice = ref(null)
 const selectedTemplate = ref('emerald')

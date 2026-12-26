@@ -3,21 +3,21 @@ import api from '../api'
 export const invoiceService = {
   // ---- COMPANY (moja kwa user — GET/PUT) ----
   async getCompany() {
-    const res = await api.get('/api/company/')
+    const res = await api.get('/api/invoices/company/')
     return res.data
   },
   async updateCompany(payload) {
-    const res = await api.put('/api/company/', payload)
+    const res = await api.put('/api/invoices/company/', payload)
     return res.data
   },
 
   // ---- CLIENTS ----
   async listClients() {
-    const res = await api.get('/api/clients/')
+    const res = await api.get('/api/invoices/clients/')
     return res.data.results ?? res.data
   },
   async createClient(payload) {
-    const res = await api.post('/api/clients/', payload)
+    const res = await api.post('/api/invoices/clients/', payload)
     return res.data
   },
 
@@ -42,7 +42,7 @@ export const invoiceService = {
     await api.delete(`/api/invoices/${id}/`)
   },
 
-  // ---- SIGNATURE (multipart file upload) ----
+  // ---- SIGNATURE (multipart) ----
   async uploadSignature(invoiceId, file, signerName = '') {
     const fd = new FormData()
     fd.append('signature', file)
@@ -62,7 +62,6 @@ export const invoiceService = {
       })
       return { blob: res.data }
     } catch (e) {
-      // 402 = payment required
       if (e.response?.status === 402) {
         return { paymentRequired: true, details: e.response.data }
       }

@@ -10,7 +10,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['save', 'cancel'])
 
-const company = ref(null)          // CompanyProfile (moja)
+const company = ref(null)
 const clients = ref([])
 const showCompanyForm = ref(false)
 const showNewClient = ref(false)
@@ -57,7 +57,7 @@ watch(() => props.invoice, (v) => {
       issue_date: v.issue_date || new Date().toISOString().slice(0, 10),
       due_date: v.due_date || new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
       currency: v.currency || 'TZS',
-      tax_rate: v.tax_rate || 0,
+      tax_rate: Number(v.tax_rate) || 0,
       template_style: v.template_style || props.template,
       notes: v.notes || '',
       status: v.status || 'UNPAID',
@@ -88,7 +88,11 @@ async function saveCompany() {
     company.value = c
     showCompanyForm.value = false
   } catch (e) {
-    alert('Imeshindwa kuhifadhi kampuni: ' + JSON.stringify(e.response?.data || e.message))
+    const data = e.response?.data
+    let msg = 'Imeshindwa kuhifadhi kampuni'
+    if (data?.detail) msg = data.detail
+    else if (typeof data === 'object') msg = JSON.stringify(data)
+    alert(msg)
   }
 }
 
@@ -100,7 +104,14 @@ async function createClient() {
     showNewClient.value = false
     Object.assign(newClient, { name: '', phone: '', email: '', address: '' })
   } catch (e) {
-    alert('Imeshindwa kutengeneza mteja: ' + JSON.stringify(e.response?.data || e.message))
+    const status = e.response?.status
+    const data = e.response?.data
+    let msg = 'Imeshindwa kutengeneza mteja'
+    if (status === 404) msg = 'Endpoint haipo. Angalia invoiceService.js.'
+    else if (status === 401) msg = 'Session imeisha. Ingia tena.'
+    else if (data?.detail) msg = data.detail
+    else if (typeof data === 'object') msg = JSON.stringify(data)
+    alert(msg)
   }
 }
 
@@ -120,7 +131,7 @@ function submit() {
 
 <template>
   <form @submit.prevent="submit" class="space-y-6">
-    <!-- COMPANY (moja kwa user) -->
+    <!-- COMPANY -->
     <div class="p-4 rounded-xl bg-brand-50/50 border border-brand-100">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-sm font-bold text-brand-700 flex items-center gap-2">
@@ -180,7 +191,7 @@ function submit() {
       </div>
     </div>
 
-    <!-- Invoice Meta -->
+    <!-- META -->
     <div class="grid grid-cols-2 gap-4">
       <div>
         <label class="text-xs font-semibold text-slate-600 mb-1.5 block">Invoice Number</label>
@@ -213,7 +224,7 @@ function submit() {
       </div>
     </div>
 
-    <!-- Items -->
+    <!-- ITEMS -->
     <div>
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
@@ -237,13 +248,13 @@ function submit() {
       </div>
     </div>
 
-    <!-- Notes -->
+    <!-- NOTES -->
     <div>
       <label class="text-xs font-semibold text-slate-600 mb-1.5 block">Maelezo ya Ziada</label>
       <textarea v-model="form.notes" rows="2" class="input-field resize-none" placeholder="Masharti, maelezo..."></textarea>
     </div>
 
-    <!-- Totals -->
+    <!-- TOTALS -->
     <div class="bg-gradient-to-br from-brand-50 to-slate-50 rounded-xl p-4 border border-brand-100 space-y-2">
       <div class="flex justify-between text-sm">
         <span class="text-slate-600">Jumla Ndogo</span>
@@ -260,7 +271,7 @@ function submit() {
       </div>
     </div>
 
-    <!-- Actions -->
+    <!-- ACTIONS -->
     <div class="flex gap-3">
       <button type="submit" :disabled="loading"
         class="btn-primary flex-1 justify-center disabled:opacity-60 disabled:cursor-not-allowed">
