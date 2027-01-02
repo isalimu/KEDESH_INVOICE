@@ -41,6 +41,8 @@ class InvoiceItemSerializer(serializers.ModelSerializer):
 
 class InvoiceSerializer(serializers.ModelSerializer):
     items = InvoiceItemSerializer(many=True)
+    company_detail = CompanyProfileSerializer(source="company", read_only=True)
+    client_detail = ClientSerializer(source="client", read_only=True)
     client_name = serializers.CharField(source="client.name", read_only=True)
     signature_url = serializers.SerializerMethodField()
 
@@ -49,7 +51,9 @@ class InvoiceSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "company",
+            "company_detail",
             "client",
+            "client_detail",
             "client_name",
             "invoice_number",
             "issue_date",
@@ -72,6 +76,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "id",
             "company",
+            "company_detail",
+            "client_detail",
             "invoice_number",
             "signature_url",
             "signed_at",

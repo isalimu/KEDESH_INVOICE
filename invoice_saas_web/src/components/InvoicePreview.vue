@@ -15,6 +15,13 @@ const inv = computed(() => props.invoice || {})
 const comp = computed(() => inv.value.company_detail || inv.value.company || {})
 const client = computed(() => inv.value.client_detail || inv.value.client || {})
 
+const initials = computed(() => {
+  const name = (comp.value.company_name || 'CO').trim()
+  const parts = name.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+  return name.slice(0, 2).toUpperCase()
+})
+
 const fmt = (n) =>
   new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0))
 
@@ -134,35 +141,34 @@ function print() {
     <div class="a4-print-zone">
       <div class="a4-viewport">
         <div class="a4-scaler">
-          <div ref="previewRef" :class="sheetClass" class="invoice-lbc">
+          <div ref="previewRef" :class="sheetClass" class="invoice-corp">
 
             <!-- ============ TOP HEADER ============ -->
             <div class="relative">
               <div class="flex justify-between items-start">
                 <!-- Left: Logo + Company -->
                 <div class="flex items-start gap-4">
-                  <!-- Logo LK -->
                   <div class="flex-shrink-0">
                     <div class="w-[70px] h-[70px] relative">
-                      <!-- Fallback LK logo -->
-                      <div v-if="!comp.logo" class="w-full h-full flex flex-col items-center justify-center">
-                        <div class="text-[26px] font-black leading-none">
-                          <span class="text-blue-700">L</span>
-                          <span class="text-slate-900">K</span>
-                        </div>
-                        <div class="text-[6px] font-bold text-slate-700 tracking-tight mt-0.5 text-center leading-tight">
-                          LWAGAKA<br />BUSINESS CONSULTANT
+                      <img v-if="comp.logo" :src="comp.logo" alt="Logo" class="w-full h-full object-contain" />
+                      <div
+                        v-else
+                        class="w-full h-full rounded-lg border border-blue-200 bg-blue-50 flex flex-col items-center justify-center text-center px-1"
+                      >
+                        <div class="text-[22px] font-black leading-none text-blue-800">
+                          {{ initials }}
                         </div>
                       </div>
-                      <img v-else :src="comp.logo" alt="Logo" class="w-full h-full object-contain" />
                     </div>
                   </div>
 
                   <!-- Company text -->
                   <div class="text-[10px] leading-snug text-slate-800 pt-1">
-                    <p class="whitespace-pre-line italic">{{ comp.address || 'Tabata Kinyerezi, Ilala\nDar Es Salaam' }}</p>
-                    <p class="italic">{{ comp.email || 'support@lwagakaconsultant.com' }}</p>
-                    <p class="italic">{{ comp.phone || '+255792196173' }}</p>
+                    <p class="font-bold text-[12px] text-slate-900">{{ comp.company_name || '—' }}</p>
+                    <p v-if="comp.address" class="whitespace-pre-line italic">{{ comp.address }}</p>
+                    <p v-if="comp.email" class="italic">{{ comp.email }}</p>
+                    <p v-if="comp.phone" class="italic">{{ comp.phone }}</p>
+                    <p v-if="comp.tin_number" class="italic">TIN: {{ comp.tin_number }}</p>
                   </div>
                 </div>
               </div>
@@ -195,7 +201,7 @@ function print() {
               <div class="pl-4 space-y-0.5">
                 <p>
                   <span class="font-bold text-[#1e3a8a]">Client Name:</span>
-                  <span class="ml-1 font-bold text-slate-900">{{ client.name || '—' }}</span>
+                  <span class="ml-1 font-bold text-slate-900">{{ client.name || inv.client_name || '—' }}</span>
                 </p>
                 <p>
                   <span class="font-semibold text-slate-700">Address:</span>
@@ -251,12 +257,8 @@ function print() {
               <div class="pt-2">
                 <p class="font-bold text-slate-900 mb-1">Payment Method :</p>
                 <div class="space-y-0.5 text-slate-800">
-                  <p><span class="font-semibold">Account Name :</span> {{ comp.payment_details ? '' : 'Lwagaka Business Consultant' }}</p>
                   <p v-if="comp.payment_details" class="whitespace-pre-line">{{ comp.payment_details }}</p>
-                  <template v-else>
-                    <p><span class="font-semibold">Account number:</span> 015C000UN7L00</p>
-                    <p><span class="font-semibold">Bank Name:</span> CRDB</p>
-                  </template>
+                  <p v-else class="text-slate-500">—</p>
                 </div>
               </div>
 
@@ -287,70 +289,39 @@ function print() {
 
             <!-- ============ SIGNATURE / STAMP / FOOTER ============ -->
             <div class="mt-8 relative">
-              <!-- Stamp (absolute, overlapping) -->
-              <div class="absolute right-[80px] -top-[30px] w-[130px] h-[130px] pointer-events-none">
-                <img v-if="comp.stamp" :src="comp.stamp" alt="Stamp" class="w-full h-full object-contain opacity-90" />
-                <div
-                  v-else
-                  class="w-full h-full rounded-full border-[2.5px] border-blue-700 flex flex-col items-center justify-center text-center rotate-[-8deg] opacity-85"
-                >
-                  <div class="text-blue-700 font-extrabold text-[22px] leading-none">LK</div>
-                  <div class="text-blue-700 text-[6px] font-bold leading-tight px-3 mt-1">
-                    LWAGAKA BUSINESS CONSULTANT
-                  </div>
-                  <div class="text-red-600 text-[9px] font-extrabold mt-1">
-                    {{ fmtDate(inv.issue_date) }}
-                  </div>
-                  <div class="text-blue-700 text-[5px] font-semibold mt-0.5">
-                    +255 792 196 173
-                  </div>
-                </div>
+              <!-- Stamp -->
+              <div v-if="comp.stamp" class="absolute right-[80px] -top-[30px] w-[130px] h-[130px] pointer-events-none">
+                <img :src="comp.stamp" alt="Stamp" class="w-full h-full object-contain opacity-90" />
               </div>
 
               <!-- Signature + dotted line -->
               <div class="w-[55%] relative">
                 <div class="h-[50px] flex items-end mb-[-6px]">
                   <img
-                    v-if="inv.signature || comp.signature"
-                    :src="inv.signature || comp.signature"
+                    v-if="inv.signature_url || inv.signature || comp.signature"
+                    :src="inv.signature_url || inv.signature || comp.signature"
                     alt="Saini"
                     class="h-full object-contain"
                   />
-                  <svg v-else viewBox="0 0 180 55" class="h-full w-auto opacity-80">
-                    <path
-                      d="M10,45 Q30,5 55,35 T95,25 T140,40 T170,30"
-                      stroke="#1e3a8a"
-                      stroke-width="2.5"
-                      fill="none"
-                      stroke-linecap="round"
-                    />
-                    <path
-                      d="M50,15 Q70,35 85,10"
-                      stroke="#1e3a8a"
-                      stroke-width="1.5"
-                      fill="none"
-                      stroke-linecap="round"
-                    />
-                  </svg>
                 </div>
                 <div class="border-t-2 border-dotted border-slate-900 pt-1">
                   <p class="font-bold text-slate-900 text-[11px] text-center">
-                    CEO/COO Signature &amp; Stamp
+                    {{ inv.signer_name || 'Authorized Signature & Stamp' }}
                   </p>
                 </div>
               </div>
 
-              <!-- Footer note (red) -->
+              <!-- Footer note -->
               <div class="mt-6">
                 <p class="text-[9px] font-bold text-red-600">
-                  NB: This invoice shall be valid only when duly signed and stamped by the LBC.
+                  NB: This invoice shall be valid only when duly signed and stamped by {{ comp.company_name || 'the issuing company' }}.
                 </p>
               </div>
 
-              <!-- Thank you (blue, large) -->
+              <!-- Thank you -->
               <div class="mt-1">
                 <p class="text-[16px] font-bold text-[#1e3a8a] leading-tight">
-                  Thank for your<br />business with us !
+                  Thank you for your<br />business with us !
                 </p>
               </div>
             </div>
@@ -370,13 +341,13 @@ function print() {
 </template>
 
 <style scoped>
-.invoice-lbc {
+.invoice-corp {
   position: relative;
   overflow: hidden;
   font-family: 'Georgia', 'Times New Roman', serif;
 }
 
-.invoice-lbc table {
+.invoice-corp table {
   border-spacing: 0;
 }
 
