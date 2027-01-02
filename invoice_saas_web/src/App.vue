@@ -6,38 +6,35 @@ import InvoicePreview from './components/InvoicePreview.vue'
 import InvoiceList from './components/InvoiceList.vue'
 import PaymentModal from './components/PaymentModal.vue'
 import SignaturePad from './components/SignaturePad.vue'
-import TemplatePicker from './components/TemplatePicker.vue'
 import MobileSignModal from './components/MobileSignModal.vue'
 import GoogleSignInButton from './components/GoogleSignInButton.vue'
-import TemplateGallery from './components/TemplateGallery.vue'
 import { useInvoices } from './composables/useInvoices'
 import { invoiceService } from './services/invoiceService'
 import {
-  FileText, Plus, History, ArrowLeft, CheckCircle2, Lock, LogOut
+  FileText, Plus, History, CheckCircle2, Lock, LogOut
 } from 'lucide-vue-next'
 
 const { invoices, loading, error, load, save, remove, totalPaid, totalPending } = useInvoices()
 
 // ============ VIEWS ============
-// 'gallery' | 'form' | 'history' | 'success'
-const activeTab = ref('gallery')
+// 'form' | 'history' | 'success'
+const activeTab = ref('form')
 const editingInvoice = ref(null)
-const selectedTemplate = ref('corporate')
+const templateStyle = 'corporate'
 const currentInvoice = ref(null)
 const showPayment = ref(false)
 const showSignature = ref(false)
 const showMobileSign = ref(false)
-const showTemplatePicker = ref(false)
 const paying = ref(false)
 const toast = ref(null)
-const paymentRequired = ref(null) // 402 details kutoka backend
+const paymentRequired = ref(null)
 
 const accessToken = ref(localStorage.getItem('access_token') || '')
 const isAuthed = computed(() => !!accessToken.value)
 
 onMounted(() => {
   if (isAuthed.value) {
-    activeTab.value = 'gallery'
+    activeTab.value = 'form'
     load()
   }
 })
@@ -49,20 +46,14 @@ function notify(msg, type = 'success') {
 
 async function onGoogleLoginSuccess(data) {
   accessToken.value = data?.access || localStorage.getItem('access_token') || ''
-  activeTab.value = 'gallery'
+  activeTab.value = 'form'
   await load()
   notify(`Karibu ${data?.name || data?.email || 'kwenye mfumo'}!`)
 }
 
-// ============ FLOW ============
-function onTemplateSelected(tplId) {
-  selectedTemplate.value = tplId
-  activeTab.value = 'form'
-}
-
 // Form -> hifadhi kwanza, kisha jaribu PDF
 async function onFormSubmit(invoice) {
-  const payload = { ...invoice, template_style: invoice.template_style || selectedTemplate.value }
+  const payload = { ...invoice, template_style: templateStyle }
 
   if (payload.id) {
     try {
@@ -86,7 +77,6 @@ async function onFormSubmit(invoice) {
   }
 }
 
-// Jaribu kupakua PDF (402 -> payment modal)
 async function tryDownloadPdf(inv) {
   try {
     const res = await invoiceService.downloadPdf(inv.id)
@@ -122,7 +112,6 @@ function triggerDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-// Payment checkout -> tuma AzamPay, kisha jaribu PDF
 async function onPaymentSuccess(payload) {
   paying.value = true
   try {
@@ -148,21 +137,15 @@ async function onPaymentSuccess(payload) {
 function onPaymentCancel() {
   if (paying.value) return
   showPayment.value = false
-  if (currentInvoice.value?.id) {
-    activeTab.value = 'history'
-  } else {
-    activeTab.value = 'form'
-  }
+  activeTab.value = currentInvoice.value?.id ? 'history' : 'form'
 }
 
-// ============ HISTORY / EDIT ============
 function goToHistory() {
   activeTab.value = 'history'
   load()
 }
 function editInvoice(inv) {
   editingInvoice.value = inv
-  selectedTemplate.value = inv.template_style || 'corporate'
   activeTab.value = 'form'
 }
 function newInvoice() {
@@ -179,14 +162,12 @@ async function handleDelete(id) {
   }
 }
 
-// ============ PAYMENT (kutoka history) ============
 function openPayment(inv) {
   currentInvoice.value = inv
   paymentRequired.value = null
   showPayment.value = true
 }
 
-// ============ SIGNATURE ============
 function openSignature(inv) {
   currentInvoice.value = inv
   showSignature.value = true
@@ -222,7 +203,6 @@ function logout() {
   invoices.value = []
 }
 
-// ============ PAYMENT INVOICE (field aliases) ============
 const paymentInvoice = computed(() => {
   const inv = currentInvoice.value
   if (!inv) return null
@@ -283,33 +263,20 @@ const demoInvoice = computed(() => ({
       </div>
     </div>
 
-    <!-- GALLERY (Hatua 1) -->
-    <TemplateGallery
-      v-else-if="activeTab === 'gallery'"
-      @select="onTemplateSelected"
-      @back="logout"
-    />
-
-    <!-- FORM (Hatua 2) -->
-    <div v-else-if="activeTab === 'form'" class="min-h-screen bg-gradient-to-b from-white via-brand-50/30 to-slate-50">
-      <header class="bg-white/80 backdrop-blur-lg border-b border-slate-200 sticky top-0 z-40">
+    <!-- FORM (Moja kwa moja baada ya Google Sign-In) -->
+    <div v-else-if="activeTab === 'form'" class="min-h-screen bg-slate-50">
+      <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
         <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <button
-            @click="activeTab = 'gallery'"
-            class="flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-800"
-          >
-            <ArrowLeft class="w-4 h-4" /> Rudi
-          </button>
           <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-brand-500 flex items-center justify-center">
+            <div class="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center">
               <FileText class="w-5 h-5 text-white" />
             </div>
-            <span class="font-bold text-slate-800">Kedesh PayDocs</span>
+            <span class="font-bold text-slate-900">Kedesh PayDocs</span>
           </div>
           <div class="flex items-center gap-3">
             <button
               @click="goToHistory"
-              class="text-sm font-semibold text-slate-600 hover:text-slate-800 flex items-center gap-1.5"
+              class="text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5"
             >
               <History class="w-4 h-4" /> Historia
             </button>
@@ -325,40 +292,22 @@ const demoInvoice = computed(() => ({
       </header>
 
       <main class="max-w-4xl mx-auto px-6 py-10">
-        <div class="mb-8">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-bold text-brand-600">HATUA 2 KATI YA 3</span>
-            <span class="text-xs text-slate-500">Jaza taarifa zako</span>
-          </div>
-          <div class="h-2 bg-slate-200 rounded-full overflow-hidden">
-            <div class="h-full bg-gradient-to-r from-brand-600 to-brand-500 rounded-full" style="width: 66%"></div>
-          </div>
-        </div>
-
         <div class="card p-8">
-          <div class="flex items-center justify-between mb-6">
-            <div>
-              <h2 class="text-2xl font-extrabold text-slate-800 mb-1">
-                {{ editingInvoice ? 'Hariri Invoice' : 'Taarifa za Invoice' }}
-              </h2>
-              <p class="text-sm text-slate-500">
-                Template: <span class="font-semibold text-brand-600 capitalize">{{ selectedTemplate }}</span>
-              </p>
-            </div>
-            <button
-              @click="showTemplatePicker = true"
-              class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-600"
-            >
-              Badilisha Template
-            </button>
+          <div class="mb-6">
+            <h2 class="text-2xl font-extrabold text-slate-900 mb-1">
+              {{ editingInvoice ? 'Hariri Invoice' : 'Jaza Taarifa za Invoice' }}
+            </h2>
+            <p class="text-sm text-slate-500">
+              Muundo rasmi wa ofisi (A4 Corporate) — hifadhi kisha zalisha PDF.
+            </p>
           </div>
 
           <InvoiceForm
             :invoice="editingInvoice"
-            :template="selectedTemplate"
+            :template="templateStyle"
             :loading="loading"
             @save="onFormSubmit"
-            @cancel="activeTab = 'gallery'"
+            @cancel="newInvoice"
           />
 
           <div class="mt-6 p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
@@ -376,16 +325,10 @@ const demoInvoice = computed(() => ({
     </div>
 
     <!-- HISTORY -->
-    <div v-else-if="activeTab === 'history'" class="min-h-screen bg-gradient-to-b from-white via-brand-50/30 to-slate-50">
-      <header class="bg-white/80 backdrop-blur-lg border-b border-slate-200 sticky top-0 z-40">
+    <div v-else-if="activeTab === 'history'" class="min-h-screen bg-slate-50">
+      <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
         <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <button
-            @click="activeTab = 'gallery'"
-            class="flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-800"
-          >
-            <ArrowLeft class="w-4 h-4" /> Rudi
-          </button>
-          <h1 class="text-lg font-bold text-slate-800">Historia ya Invoice</h1>
+          <h1 class="text-lg font-bold text-slate-900">Historia ya Invoice</h1>
           <div class="flex items-center gap-2">
             <button @click="newInvoice" class="btn-primary text-sm py-2 px-4">
               <Plus class="w-4 h-4" /> Mpya
@@ -411,25 +354,25 @@ const demoInvoice = computed(() => ({
       </main>
     </div>
 
-    <!-- SUCCESS (Hatua 3) -->
-    <div v-else-if="activeTab === 'success'" class="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-brand-50/30">
+    <!-- SUCCESS -->
+    <div v-else-if="activeTab === 'success'" class="min-h-screen bg-slate-50">
       <div class="max-w-4xl mx-auto px-6 py-12">
         <div class="text-center mb-10">
           <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-emerald-100 mb-5">
             <CheckCircle2 class="w-12 h-12 text-emerald-600" />
           </div>
           <h1 class="text-3xl md:text-4xl font-extrabold text-slate-900 mb-3">
-            Malipo Yamefanikiwa!
+            Invoice Imezalishwa!
           </h1>
           <p class="text-slate-600 text-lg">
-            Invoice yako imezalishwa. PDF imepakuliwa.
+            PDF yako imepakuliwa.
           </p>
         </div>
 
         <div class="card p-6 mb-6">
           <InvoicePreview
             :invoice="currentInvoice || demoInvoice"
-            :template="selectedTemplate"
+            :template="templateStyle"
             @pay="() => {}"
             @sign="openSignature"
             @mobile-sign="openMobileSign"
@@ -440,7 +383,7 @@ const demoInvoice = computed(() => ({
           <button @click="goToHistory" class="btn-secondary">
             <History class="w-4 h-4" /> Tazama Historia
           </button>
-          <button @click="activeTab = 'gallery'" class="btn-primary">
+          <button @click="newInvoice" class="btn-primary">
             <Plus class="w-4 h-4" /> Tengeneza Nyingine
           </button>
         </div>
@@ -469,12 +412,6 @@ const demoInvoice = computed(() => ({
       :initial-signer-name="currentInvoice?.signer_name || ''"
       @close="showMobileSign = false"
       @save="onSignatureSaved"
-    />
-    <TemplatePicker
-      v-if="showTemplatePicker"
-      :selected="selectedTemplate"
-      @select="(t) => { selectedTemplate = t; showTemplatePicker = false }"
-      @close="showTemplatePicker = false"
     />
   </div>
 </template>
