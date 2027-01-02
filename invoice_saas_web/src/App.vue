@@ -11,8 +11,11 @@ import GoogleSignInButton from './components/GoogleSignInButton.vue'
 import { useInvoices } from './composables/useInvoices'
 import { invoiceService } from './services/invoiceService'
 import {
-  FileText, Plus, History, CheckCircle2, Lock, LogOut
+  FileText, Plus, History, CheckCircle2, LogOut
 } from 'lucide-vue-next'
+
+// Weka `false` ukimaliza kuzalisha invoice na kutaka kurudisha gate ya AzamPay
+const BYPASS_PAYMENT_FOR_TESTING = true
 
 const { invoices, loading, error, load, save, remove, totalPaid, totalPending } = useInvoices()
 
@@ -87,11 +90,29 @@ async function tryDownloadPdf(inv) {
       showPayment.value = false
       activeTab.value = 'success'
       notify('PDF imepakuliwa!')
-    } else if (res?.paymentRequired) {
+      return
+    }
+
+    if (BYPASS_PAYMENT_FOR_TESTING) {
+      paymentRequired.value = null
+      showPayment.value = false
+      activeTab.value = 'success'
+      notify('Invoice imehifadhiwa (bypass ya malipo imewashwa).')
+      return
+    }
+
+    if (res?.paymentRequired) {
       paymentRequired.value = res.details || null
       showPayment.value = true
     }
   } catch (e) {
+    if (BYPASS_PAYMENT_FOR_TESTING && e.response?.status === 402) {
+      paymentRequired.value = null
+      showPayment.value = false
+      activeTab.value = 'success'
+      notify('Invoice imehifadhiwa (bypass ya malipo imewashwa).')
+      return
+    }
     if (e.response?.status === 402) {
       paymentRequired.value = e.response.data
       showPayment.value = true
@@ -163,6 +184,10 @@ async function handleDelete(id) {
 }
 
 function openPayment(inv) {
+  if (BYPASS_PAYMENT_FOR_TESTING) {
+    tryDownloadPdf(inv)
+    return
+  }
   currentInvoice.value = inv
   paymentRequired.value = null
   showPayment.value = true
@@ -309,17 +334,6 @@ const demoInvoice = computed(() => ({
             @save="onFormSubmit"
             @cancel="newInvoice"
           />
-
-          <div class="mt-6 p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
-            <Lock class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-            <div class="text-sm">
-              <p class="font-bold text-amber-800">PDF inahitaji malipo</p>
-              <p class="text-amber-700 text-xs mt-0.5">
-                Invoice itahifadhiwa kwanza. Ili kupakua PDF, utahitaji kulipa
-                <strong>TZS 1,000</strong> kwa invoice hii au <strong>TZS 10,000</strong> kwa mwezi mzima.
-              </p>
-            </div>
-          </div>
         </div>
       </main>
     </div>
@@ -392,6 +406,7 @@ const demoInvoice = computed(() => ({
 
     <!-- MODALS -->
     <PaymentModal
+      v-if="!BYPASS_PAYMENT_FOR_TESTING"
       :open="showPayment"
       :invoice="paymentInvoice"
       :default-amount="paymentRequired?.single_doc_amount || 1000"
