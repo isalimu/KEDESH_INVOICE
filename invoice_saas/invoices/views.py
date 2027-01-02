@@ -21,6 +21,9 @@ from billing.models import PaymentTransaction, Subscription
 from .models import Client, CompanyProfile, Invoice
 from .serializers import ClientSerializer, CompanyProfileSerializer, InvoiceSerializer
 
+# Weka False ukisharidhika na majaribio ili kurudisha gate ya malipo ya AzamPay
+BYPASS_BILLING_FOR_TESTING = True
+
 TEMPLATE_MAP = {
     "emerald": "invoices/invoice_pdf.html",
     "corporate": "invoices/invoice_pdf_corporate.html",
@@ -40,6 +43,8 @@ PRO_MONTHLY_PRICE_TZS = 10000
 
 def _is_invoice_export_authorized(user, invoice: Invoice) -> tuple[bool, Subscription]:
     sub, _ = Subscription.objects.get_or_create(user=user)
+    if BYPASS_BILLING_FOR_TESTING:
+        return True, sub
     if sub.is_pro_active:
         return True, sub
     paid_single_doc = PaymentTransaction.objects.filter(
@@ -100,7 +105,7 @@ class InvoiceListCreateAPIView(generics.ListCreateAPIView):
         if not CompanyProfile.objects.filter(user=self.request.user).exists():
             raise ValidationError({"company": "Weka kwanza wasifu wa kampuni (CompanyProfile)."})
         sub, _ = Subscription.objects.get_or_create(user=self.request.user)
-        if not sub.can_create_invoice():
+        if not BYPASS_BILLING_FOR_TESTING and not sub.can_create_invoice():
             raise PermissionDenied("Umemaliza invoice za bure. Lipia Pro kupitia AzamPay.")
         invoice = serializer.save()
         if not sub.is_pro_active:
@@ -152,7 +157,7 @@ class InvoicePDFDownloadAPIView(APIView):
         authorized, _sub = _is_invoice_export_authorized(request.user, invoice)
 
         # Mlango wa malipo kabla ya kudownload au kuprint PDF
-        if not authorized:
+        if not BYPASS_BILLING_FOR_TESTING and not authorized:
             return Response(
                 {
                     "detail": "Lipia TZS 1,000 kwa invoice hii au TZS 10,000 kwa mwezi mzima (unlimited) ili kudownload au kuprint.",
