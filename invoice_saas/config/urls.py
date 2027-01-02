@@ -16,6 +16,7 @@ def api_root(request):
             "login": "/api/auth/login/",
             "refresh": "/api/auth/refresh/",
             "me": "/api/auth/me/",
+            "google_login": "/api/auth/google/",
             "company": "/api/invoices/company/",
             "clients": "/api/invoices/clients/",
             "invoices": "/api/invoices/",
