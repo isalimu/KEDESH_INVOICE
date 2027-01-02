@@ -192,7 +192,11 @@ CSRF_TRUSTED_ORIGINS = _csv_env(
     'https://invoice.kedeshlimited.com',
 )
 
+# Google Sign-In
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '').strip()
+
 # Proxy / HTTPS security behind Nginx
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
